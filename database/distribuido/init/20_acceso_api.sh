@@ -26,6 +26,7 @@ en_recuperacion=$(psql_admin -tAc 'SELECT pg_is_in_recovery()')
 if [ "$en_recuperacion" = "f" ]; then
     : "${BANKDOIT_API_PASSWORD:?Define BANKDOIT_API_PASSWORD en .env}"
     psql_admin -v clave_api="$BANKDOIT_API_PASSWORD" -v base="$BASE" -f /scripts/20_acceso_api.sql
+    psql_admin -f /scripts/24_resumen_global.sql
     # El directorio de cuentas y las sesiones viven solo en el primario impar.
     if [ "$(psql_admin -tAc 'SELECT nombre FROM fragmento_local')" = "impar" ]; then
         psql_admin -f /scripts/21_directorio_cuentas.sql
