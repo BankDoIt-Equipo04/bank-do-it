@@ -53,4 +53,5 @@ fi
 # Llave del cifrado en reposo (#63), por si la réplica se promueve.
 LLAVE=()
 if [ -n "${BANKDOIT_CLAVE_CIFRADO:-}" ]; then LLAVE=(-c "bankdoit.clave_cifrado=$BANKDOIT_CLAVE_CIFRADO"); fi
+if [ -n "${BANKDOIT_CLAVE_SEUDONIMO:-}" ]; then LLAVE+=(-c "bankdoit.clave_seudonimo=$BANKDOIT_CLAVE_SEUDONIMO"); fi
 exec postgres -c hot_standby=on -c cluster_name="$REPLICA_NOMBRE" -c wal_receiver_timeout=10s "${TLS[@]}" "${ARCHIVO[@]}" "${LLAVE[@]}"

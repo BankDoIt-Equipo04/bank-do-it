@@ -34,6 +34,8 @@ if [ "$en_recuperacion" = "f" ]; then
     psql_admin -f /scripts/22_mantenimiento.sql
     # Funciones de monitoreo y rol del exportador (#59).
     psql_admin -v clave_monitor="${BANKDOIT_MONITOR_PASSWORD:-}" -f /scripts/23_monitoreo.sql
+    # Extracción seudonimizada para el análisis y rol de solo lectura (#62).
+    psql_admin -v clave_analitica="${BANKDOIT_ANALITICA_PASSWORD:-}" -f /scripts/24_analitica.sql
 else
     echo "Réplica: el rol bankdoit_api llega desde su primario."
 fi
@@ -50,7 +52,11 @@ cp "$PGDATA/pg_hba.conf" "$PGDATA/pg_hba.conf.anterior"
     for cidr in $API_ORIGEN_CIDR; do
         echo "hostssl  $BASE     bankdoit_api     $cidr   scram-sha-256  # API: solo con TLS"
     done
+    for cidr in $API_ORIGEN_CIDR; do
+        echo "hostssl  $BASE     bankdoit_analitica $cidr scram-sha-256  # extracción para MongoDB (#62)"
+    done
     echo "host     all          bankdoit_api     all               reject         # API sin TLS u otro origen"
+    echo "host     all          bankdoit_analitica all             reject         # análisis sin TLS u otro origen"
     for cidr in $RED_CIDR; do
         echo "host     replication  replicador       $cidr   scram-sha-256  # réplica física"
         echo "host     $BASE     replicador       $cidr   scram-sha-256  # suscripción del catálogo"

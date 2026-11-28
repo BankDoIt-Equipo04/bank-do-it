@@ -1,2 +1,4 @@
 pandas>=2.2.3,<3
 pymongo>=4.10,<5
+# Lectura de PostgreSQL para extraer_postgres.py (#62)
+psycopg[binary]==3.2.3

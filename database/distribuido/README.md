@@ -1,6 +1,6 @@
 # Fragmentos de PostgreSQL y sus réplicas
 
-Issues #17 (fragmentos y réplicas), #18 (pruebas de falla), #32 (acceso de la API), #56 (mantenimiento), #57 (respaldos de PostgreSQL), #58 (respaldos de MongoDB), #59 (monitoreo) y #63 (seguridad y CI). Responsable: Osvaldo Yair Serna Salazar.
+Issues #17 (fragmentos y réplicas), #18 (pruebas de falla), #32 (acceso de la API), #56 (mantenimiento), #57 (respaldos de PostgreSQL), #58 (respaldos de MongoDB), #59 (monitoreo), #62 (análisis desde PostgreSQL con seudonimización) y #63 (seguridad y CI). Responsable: Osvaldo Yair Serna Salazar.
 
 Aplica la distribución de [docs/distribucion-datos.md](../../docs/distribucion-datos.md) (#3) sobre el esquema de [database/sql](../sql) (#16): usuarios impares en el primario del Nodo A (PC de escritorio de Luis), pares en el primario del Nodo B (laptop de Luis), y cada fragmento con una réplica síncrona en el otro equipo.
 
@@ -314,6 +314,26 @@ Para quitarla: `Remove-NetFirewallRule -DisplayName 'BANKDOIT PostgreSQL'`. Es u
 **Decisión sobre el cifrado:** se cifra la clave derivada porque es lo que permitiría atacar contraseñas fuera de línea si se filtra un respaldo. Las sales, alias y saldos no se cifran (no son secretos o se necesitan para consultar). Para el volumen completo se recomienda **BitLocker** en los dos equipos Windows; es un ajuste del sistema que hace cada dueño del equipo. **Limitaciones:** la llave está en la configuración del contenedor y la puede leer quien administre el equipo o tenga una sesión en la base (`current_setting`), así que el cifrado protege respaldos y discos, no a un servidor ya comprometido. **Guarda `BANKDOIT_CLAVE_CIFRADO` aparte de los respaldos:** sin ella, las cuentas restauradas no pueden iniciar sesión.
 
 Resultado en [evidencia/evidencia_seguridad.md](evidencia/evidencia_seguridad.md).
+
+## Análisis en MongoDB desde PostgreSQL con seudonimización (#62)
+
+Los resúmenes de análisis ahora se pueden generar con las **apuestas reales confirmadas en los dos fragmentos**, no solo con el CSV sintético.
+
+| Pieza | Qué hace |
+| --- | --- |
+| `seudonimo(valor)` (`init/24_analitica.sql`) | HMAC-SHA256 con la llave `bankdoit.clave_seudonimo` (desde `BANKDOIT_CLAVE_SEUDONIMO` en `.env`, fuera de la base). Es **estable**: un usuario siempre tiene el mismo seudónimo, así se puede agrupar por persona sin saber quién es; sin la llave no se vuelve al `usuario_id` |
+| `extraer_apuestas_analitica()` | Las apuestas del fragmento con `usuario_id` y `clave_operacion` **seudonimizados** y sin alias, fotos, saldos ni movimientos; mismas columnas que el CSV sintético |
+| Rol `bankdoit_analitica` | Solo lectura: únicamente ejecuta la extracción, solo con TLS desde `API_ORIGEN_CIDR`; no lee tablas ni calcula seudónimos por su cuenta |
+| `analytics/extraer_postgres.py` | Lee los dos fragmentos, reutiliza la limpieza de `procesar.py` y publica el corte con `origen = "postgresql"` y cuántas apuestas aportó cada fragmento |
+| `analytics/procesar.py` | Marca sus cortes con `origen = "csv_sintetico"` y descarta los deportes fuera del catálogo (el CSV traía Baloncesto, fuera del alcance), contándolos en `auditoria.deportes_fuera_de_catalogo` |
+
+```powershell
+cd analytics
+.\.venv\Scripts\python.exe extraer_postgres.py      # con las variables BANKDOIT_PG_*_DSN y BANKDOIT_ANALITICA_PASSWORD
+.\probar_extraccion.ps1                         # ensayo: permisos, seudonimización y cortes
+```
+
+Cada contenido distinto crea un corte nuevo y repetir sin cambios conserva el corte anterior, así que una apuesta confirmada en PostgreSQL aparece en el siguiente corte. **Para Luis:** `/resultados/globales` toma el corte más reciente sin importar el origen; conviene filtrar por `origen = "postgresql"` para que la app muestre siempre los datos reales. Resultado en [evidencia/evidencia_analitica.md](evidencia/evidencia_analitica.md).
 
 ## Consideraciones y pendientes
 
