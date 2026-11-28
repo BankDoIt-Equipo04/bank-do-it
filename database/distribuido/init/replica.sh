@@ -50,4 +50,7 @@ if [ -n "${FRAGMENTO_RESPALDO:-}" ]; then
     ARCHIVO=(-c archive_mode=on -c archive_timeout=60s
              -c "archive_command=mkdir -p $destino && test ! -f $destino/%f && cp %p $destino/%f")
 fi
-exec postgres -c hot_standby=on -c cluster_name="$REPLICA_NOMBRE" -c wal_receiver_timeout=10s "${TLS[@]}" "${ARCHIVO[@]}"
+# Llave del cifrado en reposo (#63), por si la réplica se promueve.
+LLAVE=()
+if [ -n "${BANKDOIT_CLAVE_CIFRADO:-}" ]; then LLAVE=(-c "bankdoit.clave_cifrado=$BANKDOIT_CLAVE_CIFRADO"); fi
+exec postgres -c hot_standby=on -c cluster_name="$REPLICA_NOMBRE" -c wal_receiver_timeout=10s "${TLS[@]}" "${ARCHIVO[@]}" "${LLAVE[@]}"

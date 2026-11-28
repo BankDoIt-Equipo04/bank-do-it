@@ -106,6 +106,8 @@ Todas son funciones; se llaman con `SELECT`. Los errores de negocio llegan como 
 
 `huella` = `sha256(token)` en bytes (32), igual que en tu `cuentas.py`. El token nunca se guarda.
 
+**Cifrado en reposo (#63):** la clave derivada se guarda cifrada con AES-256 y `buscar_cuenta` la devuelve ya descifrada, así que tu código no cambia. Si se rota la contraseña de `bankdoit_api` (`rotar_contrasenas.ps1 -Rol api`), las conexiones abiertas siguen funcionando; reinicia la API con la nueva `BANKDOIT_PG_PASSWORD`.
+
 ## 7. Lo que implementas tú en Python
 
 1. **Elegir la conexión por usuario:**
