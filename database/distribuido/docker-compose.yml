@@ -22,6 +22,8 @@ x-postgres: &postgres
     # Acceso de la API (#32): se aplica con configurar_acceso_api.ps1.
     BANKDOIT_API_PASSWORD: ${BANKDOIT_API_PASSWORD:-}
     BANKDOIT_MONITOR_PASSWORD: ${BANKDOIT_MONITOR_PASSWORD:-}
+    # Llave del cifrado en reposo de la clave derivada (#63); no se guarda en la base.
+    BANKDOIT_CLAVE_CIFRADO: ${BANKDOIT_CLAVE_CIFRADO:-}
     API_ORIGEN_CIDR: ${API_ORIGEN_CIDR:-172.28.0.0/16}
     RED_CIDR: ${RED_CIDR:-172.28.0.0/16}
     TZ: America/Mexico_City

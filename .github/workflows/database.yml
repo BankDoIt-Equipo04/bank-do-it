@@ -1,0 +1,79 @@
+name: Pruebas de la base de datos
+on:
+  push:
+    paths: ['database/**', 'backend/**', '.github/workflows/database.yml']
+  pull_request:
+    paths: ['database/**', 'backend/**', '.github/workflows/database.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  esquema:
+    name: Esquema e integridad (#16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.4
+        env:
+          POSTGRES_USER: bankdoit
+          POSTGRES_PASSWORD: solo_para_ci
+          POSTGRES_DB: bankdoit
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U bankdoit"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: bankdoit
+      PGPASSWORD: solo_para_ci
+      PGDATABASE: bankdoit
+    steps:
+      - uses: actions/checkout@v6
+      - name: Crear el esquema desde una base vacía
+        run: |
+          for f in database/sql/01_esquema.sql database/sql/02_funciones_triggers.sql database/sql/03_datos_prueba.sql; do
+            psql -X -q -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Ejecutar las pruebas de integridad
+        run: psql -X -q -f database/pruebas/pruebas_integridad.sql
+
+  distribuido:
+    name: Fragmentos, réplicas, TLS y API (#17, #32, #33, #63)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Levantar dos fragmentos con réplicas síncronas, TLS y cifrado
+        run: bash database/distribuido/ci/levantar_ci.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Instalar dependencias
+        run: python -m pip install -r backend/requirements.txt -r database/distribuido/cliente/requirements.txt
+      - name: Verificar TLS, permisos y flujo con dos cuentas (cliente psycopg)
+        run: |
+          source database/distribuido/ci/entorno_ci.sh
+          python database/distribuido/cliente/verificar_conexion_api.py | grep -v '^RESULTADO_JSON:'
+      - name: Prueba de integración de la API con PostgreSQL (#33)
+        working-directory: backend
+        env:
+          BANKDOIT_BACKEND: postgres
+        run: |
+          source ../database/distribuido/ci/entorno_ci.sh
+          python -m pytest -q tests/test_postgres_integracion.py
+      - name: Mantenimiento, monitoreo y cifrado
+        run: |
+          docker exec nodo-a-primario-impar psql -U bankdoit -d bankdoit -v ON_ERROR_STOP=1 -c "CALL mantenimiento_diario()"
+          docker exec nodo-b-primario-par psql -U bankdoit -d bankdoit -v ON_ERROR_STOP=1 -c "CALL mantenimiento_diario()"
+          for c in nodo-a-primario-impar nodo-b-primario-par; do
+            docker exec $c psql -U bankdoit -d bankdoit -v ON_ERROR_STOP=1 -c "SELECT fragmento, rol, replicas_sync, esperando_replica, descuadres_ultimo_mantenimiento FROM estado_nodo()"
+          done
+          sin_cifrar=$(docker exec nodo-a-primario-impar psql -U bankdoit -d bankdoit -tAc "SELECT count(*) FROM cuenta WHERE NOT clave_cifrada")
+          echo "cuentas sin cifrar: $sin_cifrar"
+          test "$sin_cifrar" = "0"
+      - name: Registros de los contenedores si algo falló
+        if: failure()
+        working-directory: database/distribuido
+        run: docker compose -p bankdoit-ci --profile nodo-a --profile nodo-b logs --tail 80

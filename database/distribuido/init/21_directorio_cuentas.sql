@@ -46,6 +46,43 @@ CREATE INDEX IF NOT EXISTS ix_sesion_usuario ON sesion (usuario_id);
 CREATE INDEX IF NOT EXISTS ix_sesion_vence ON sesion (vence);
 
 -- ---------------------------------------------------------------------
+-- Cifrado en reposo de la clave derivada (#63).
+-- La clave derivada (PBKDF2) se guarda cifrada con AES-256 (pgcrypto).
+-- La llave NO vive en la base: llega como parámetro del servidor
+-- (bankdoit.clave_cifrado, desde BANKDOIT_CLAVE_CIFRADO en .env), así que
+-- no aparece en pg_dump, en los respaldos físicos ni en el volumen de
+-- datos. Quien obtenga un respaldo no puede atacar las contraseñas sin
+-- esa llave.
+-- ---------------------------------------------------------------------
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+ALTER TABLE cuenta ADD COLUMN IF NOT EXISTS clave_cifrada BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Devuelve la llave o NULL si el servidor no la tiene configurada.
+CREATE OR REPLACE FUNCTION llave_cifrado()
+RETURNS TEXT
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+    SELECT NULLIF(current_setting('bankdoit.clave_cifrado', true), '');
+$$;
+REVOKE ALL ON FUNCTION llave_cifrado() FROM PUBLIC;
+
+-- Cifra las claves que todavía estén en claro (instalaciones anteriores).
+DO $$
+DECLARE
+    v_llave TEXT := llave_cifrado();
+BEGIN
+    IF v_llave IS NULL THEN
+        RAISE NOTICE 'bankdoit.clave_cifrado no está configurada: las claves derivadas quedan sin cifrar.';
+    ELSIF length(v_llave) < 32 THEN
+        RAISE EXCEPTION 'llave_de_cifrado_corta' USING DETAIL = 'BANKDOIT_CLAVE_CIFRADO debe tener al menos 32 caracteres.';
+    ELSE
+        UPDATE cuenta
+           SET clave_derivada = pgp_sym_encrypt_bytea(clave_derivada, v_llave, 'cipher-algo=aes256'),
+               clave_cifrada = TRUE
+         WHERE NOT clave_cifrada;
+    END IF;
+END $$;
+
+-- ---------------------------------------------------------------------
 -- Funciones para la API (SECURITY DEFINER: la API no toca las tablas).
 -- Errores: SQLSTATE P0001 con mensaje estable.
 -- ---------------------------------------------------------------------
@@ -55,10 +92,17 @@ CREATE OR REPLACE FUNCTION registrar_cuenta(p_alias VARCHAR, p_sal BYTEA, p_clav
 RETURNS BIGINT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-    v_id BIGINT;
+    v_id    BIGINT;
+    v_llave TEXT := llave_cifrado();
 BEGIN
-    INSERT INTO cuenta (alias, sal, clave_derivada)
-    VALUES (p_alias, p_sal, p_clave)
+    IF p_clave IS NULL OR length(p_clave) < 32 THEN
+        RAISE EXCEPTION 'cuenta_invalida' USING DETAIL = 'La clave derivada debe tener al menos 32 bytes.';
+    END IF;
+    INSERT INTO cuenta (alias, sal, clave_derivada, clave_cifrada)
+    VALUES (p_alias, p_sal,
+            CASE WHEN v_llave IS NULL THEN p_clave
+                 ELSE pgp_sym_encrypt_bytea(p_clave, v_llave, 'cipher-algo=aes256') END,
+            v_llave IS NOT NULL)
     RETURNING usuario_id INTO v_id;
     RETURN v_id;
 EXCEPTION
@@ -81,14 +125,27 @@ BEGIN
     END IF;
 END $$;
 
--- POST /auth/login: la API recibe sal y clave derivada y compara en Python.
+-- POST /auth/login: la API recibe sal y clave derivada (ya descifrada) y
+-- compara en Python. La respuesta no cambia para la API (#63).
 CREATE OR REPLACE FUNCTION buscar_cuenta(p_alias VARCHAR)
 RETURNS TABLE (usuario_id BIGINT, alias VARCHAR, sal BYTEA, clave_derivada BYTEA,
                rol VARCHAR, estado VARCHAR)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-    SELECT c.usuario_id, c.alias, c.sal, c.clave_derivada, c.rol, c.estado
-      FROM cuenta c WHERE lower(c.alias) = lower(p_alias);
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE
+    v_llave TEXT := llave_cifrado();
+BEGIN
+    IF v_llave IS NULL AND EXISTS (SELECT 1 FROM cuenta c WHERE lower(c.alias) = lower(p_alias) AND c.clave_cifrada) THEN
+        RAISE EXCEPTION 'llave_de_cifrado_no_configurada'
+            USING DETAIL = 'La cuenta está cifrada y el servidor no tiene bankdoit.clave_cifrado.';
+    END IF;
+    RETURN QUERY
+        SELECT c.usuario_id, c.alias, c.sal,
+               CASE WHEN c.clave_cifrada THEN pgp_sym_decrypt_bytea(c.clave_derivada, v_llave)
+                    ELSE c.clave_derivada END,
+               c.rol, c.estado
+          FROM cuenta c WHERE lower(c.alias) = lower(p_alias);
+END $$;
 
 CREATE OR REPLACE FUNCTION crear_sesion(p_huella BYTEA, p_usuario_id BIGINT, p_vence TIMESTAMPTZ)
 RETURNS VOID

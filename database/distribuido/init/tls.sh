@@ -24,4 +24,9 @@ chmod 644 "$DESTINO/server.crt" "$DESTINO/ca.crt"
 if [ "$(id -u)" = "0" ]; then
     chown -R postgres:postgres "$DESTINO"
 fi
+# Llave del cifrado en reposo (#63): se pasa al servidor como parámetro al
+# arrancar, así no queda escrita en el directorio de datos ni en respaldos.
+if [ -n "${BANKDOIT_CLAVE_CIFRADO:-}" ] && [ "${1:-}" = "docker-entrypoint.sh" ]; then
+    set -- "$@" -c "bankdoit.clave_cifrado=$BANKDOIT_CLAVE_CIFRADO"
+fi
 exec "$@"

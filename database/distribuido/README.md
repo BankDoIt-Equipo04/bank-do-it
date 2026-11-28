@@ -1,6 +1,6 @@
 # Fragmentos de PostgreSQL y sus réplicas
 
-Issues #17 (fragmentos y réplicas), #18 (pruebas de falla), #32 (acceso de la API), #56 (mantenimiento), #57 (respaldos de PostgreSQL), #58 (respaldos de MongoDB) y #59 (monitoreo). Responsable: Osvaldo Yair Serna Salazar.
+Issues #17 (fragmentos y réplicas), #18 (pruebas de falla), #32 (acceso de la API), #56 (mantenimiento), #57 (respaldos de PostgreSQL), #58 (respaldos de MongoDB), #59 (monitoreo) y #63 (seguridad y CI). Responsable: Osvaldo Yair Serna Salazar.
 
 Aplica la distribución de [docs/distribucion-datos.md](../../docs/distribucion-datos.md) (#3) sobre el esquema de [database/sql](../sql) (#16): usuarios impares en el primario del Nodo A (PC de escritorio de Luis), pares en el primario del Nodo B (laptop de Luis), y cada fragmento con una réplica síncrona en el otro equipo.
 
@@ -287,6 +287,33 @@ docker compose --profile nodo-a --profile nodo-b --profile monitoreo up -d
 Grafana queda en http://127.0.0.1:3000 (usuario `admin`, contraseña `GRAFANA_ADMIN_PASSWORD` de `.env`) con el tablero **BANKDOIT · PostgreSQL distribuido**: instancias arriba, réplica síncrona por primario, escrituras esperando a la réplica, WAL pendiente, conexiones, descuadres y archivado. Prometheus queda en http://127.0.0.1:9090.
 
 En la prueba, durante la partición `monitorear.ps1` alertó que ambos primarios perdieron su réplica síncrona y que había una escritura esperando; Prometheus mostró esa escritura y marcó como inalcanzables las instancias del Nodo B; al reconectar, todo volvió a cero alertas. Resultado en [evidencia/evidencia_monitoreo.md](evidencia/evidencia_monitoreo.md).
+
+## Seguridad y pruebas en CI (#63)
+
+| Control | Cómo | Dónde |
+| --- | --- | --- |
+| **Cifrado en reposo** de la clave derivada de las cuentas | AES-256 con `pgcrypto` (`pgp_sym_encrypt_bytea`). La llave llega al servidor como parámetro `bankdoit.clave_cifrado` (desde `BANKDOIT_CLAVE_CIFRADO` en `.env`), **no se guarda en la base**: no aparece en `pg_dump`, en los respaldos físicos ni en el volumen. `buscar_cuenta()` devuelve la clave ya descifrada, así que la API no cambia. Las cuentas existentes se cifran al aplicar `20_acceso_api.sh` | `init/21_directorio_cuentas.sql`, `init/tls.sh`, `init/replica.sh` |
+| **Rotación de contraseñas** sin detener el servicio | `ALTER ROLE ... PASSWORD` en los primarios; para `replicador` además actualiza `primary_conninfo` de las réplicas y la conexión de la suscripción del catálogo. Las conexiones abiertas siguen funcionando | `rotar_contrasenas.ps1 -Rol api\|replicador\|monitor` |
+| **Acceso por red** | `pg_hba.conf` sin reglas abiertas: la API solo con TLS y desde `API_ORIGEN_CIDR`; replicación, monitor y administración solo desde `RED_CIDR`. En el despliegue real, Firewall de Windows limitado a la subred de la red local o la VPN (ver abajo) | `init/20_acceso_api.sh` |
+| **Pruebas en cada PR** | GitHub Actions: esquema + pruebas de integridad en una base vacía, y los dos fragmentos con réplicas, TLS y cifrado donde corren el cliente de verificación y la prueba de integración de la API de Luis (#33) | `.github/workflows/database.yml`, `ci/levantar_ci.sh` |
+
+```powershell
+.\probar_seguridad.ps1                        # cifrado, rotación, pg_hba, roles y secretos
+.\rotar_contrasenas.ps1 -Rol api              # en dos equipos: correrlo en cada uno con la misma -NuevaClave
+```
+
+**Firewall en el despliegue real** (PowerShell como administrador, en cada equipo; cambia la subred por la de tu red local o `100.64.0.0/10` si usan Tailscale):
+
+```powershell
+New-NetFirewallRule -DisplayName 'BANKDOIT PostgreSQL' -Direction Inbound -Action Allow -Protocol TCP ``
+    -LocalPort 5441,5442,5451,5452 -RemoteAddress 192.168.1.0/24 -Profile Private,Domain
+```
+
+Para quitarla: `Remove-NetFirewallRule -DisplayName 'BANKDOIT PostgreSQL'`. Es un cambio de seguridad del sistema, así que lo hace el dueño de cada equipo.
+
+**Decisión sobre el cifrado:** se cifra la clave derivada porque es lo que permitiría atacar contraseñas fuera de línea si se filtra un respaldo. Las sales, alias y saldos no se cifran (no son secretos o se necesitan para consultar). Para el volumen completo se recomienda **BitLocker** en los dos equipos Windows; es un ajuste del sistema que hace cada dueño del equipo. **Limitaciones:** la llave está en la configuración del contenedor y la puede leer quien administre el equipo o tenga una sesión en la base (`current_setting`), así que el cifrado protege respaldos y discos, no a un servidor ya comprometido. **Guarda `BANKDOIT_CLAVE_CIFRADO` aparte de los respaldos:** sin ella, las cuentas restauradas no pueden iniciar sesión.
+
+Resultado en [evidencia/evidencia_seguridad.md](evidencia/evidencia_seguridad.md).
 
 ## Consideraciones y pendientes
 
