@@ -29,4 +29,8 @@ fi
 if [ -n "${BANKDOIT_CLAVE_CIFRADO:-}" ] && [ "${1:-}" = "docker-entrypoint.sh" ]; then
     set -- "$@" -c "bankdoit.clave_cifrado=$BANKDOIT_CLAVE_CIFRADO"
 fi
+# Llave de la seudonimización para el análisis (#62), igual que la anterior.
+if [ -n "${BANKDOIT_CLAVE_SEUDONIMO:-}" ] && [ "${1:-}" = "docker-entrypoint.sh" ]; then
+    set -- "$@" -c "bankdoit.clave_seudonimo=$BANKDOIT_CLAVE_SEUDONIMO"
+fi
 exec "$@"

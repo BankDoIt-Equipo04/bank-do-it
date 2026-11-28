@@ -36,6 +36,8 @@ REPLICADOR_PASSWORD=$(aleatoria)
 BANKDOIT_API_PASSWORD=$(aleatoria)
 BANKDOIT_MONITOR_PASSWORD=$(aleatoria)
 BANKDOIT_CLAVE_CIFRADO=$(aleatoria)$(aleatoria)
+BANKDOIT_CLAVE_SEUDONIMO=$(aleatoria)$(aleatoria)
+BANKDOIT_ANALITICA_PASSWORD=$(aleatoria)
 GRAFANA_ADMIN_PASSWORD=$(aleatoria)
 EOF
     echo ".env de CI generado con contraseñas aleatorias"

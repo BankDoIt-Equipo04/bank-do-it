@@ -12,6 +12,9 @@ from pymongo import MongoClient
 
 CSV = Path(__file__).parent / "datos" / "BANKDOIT_apuestas_100000.csv"
 ESTADOS = ("pendiente", "ganada", "perdida", "anulada")
+# Deportes del catálogo de PostgreSQL (alcance de la propuesta). El CSV sintético
+# trae además Baloncesto: esas filas se descartan y se cuentan en la auditoría (#62).
+DEPORTES_CATALOGO = ("Fútbol", "Fútbol americano")
 
 
 def centesimas(serie, enteros):
@@ -46,6 +49,7 @@ def resumir(contenido):
     cuotas = centesimas(datos["cuota"], 4)
     descartar(~cuotas.gt(100).fillna(False), "cuotas_invalidas")
     descartar(~datos.estado.isin(ESTADOS), "estados_invalidos")
+    descartar(~datos.deporte.isin(DEPORTES_CATALOGO), "deportes_fuera_de_catalogo")
     registro = pd.to_datetime(datos.registrada_en, errors="coerce", utc=True, format="ISO8601")
     resolucion = pd.to_datetime(datos.resuelta_en, errors="coerce", utc=True, format="ISO8601")
     pendiente = datos.estado.eq("pendiente")
@@ -62,6 +66,19 @@ def resumir(contenido):
     return {"auditoria": auditoria, "por_deporte": resumenes, "por_partido": por_partido}
 
 
+def publicar(resumen, contenido, archivo, origen, extra=None):
+    """Guarda el resumen en MongoDB. Un documento por contenido: reprocesar el mismo
+    contenido conserva su primer corte; un contenido nuevo crea un corte nuevo."""
+    identificador = hashlib.sha256(contenido).hexdigest()
+    with MongoClient(os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017"),
+                     serverSelectionTimeoutMS=10000) as cliente:
+        coleccion = cliente.bankdoit_analytics.resumenes
+        coleccion.update_one({"_id": identificador}, {
+            "$set": {**resumen, "archivo": archivo, "origen": origen, **(extra or {})},
+            "$setOnInsert": {"corte_utc": datetime.now(timezone.utc)}}, upsert=True)
+    return identificador
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=CSV)
@@ -73,13 +90,7 @@ def main():
     if args.solo_validar:
         return
     # Una publicación atómica por archivo. Reprocesarlo conserva su primer corte.
-    identificador = hashlib.sha256(contenido).hexdigest()
-    with MongoClient(os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017"),
-                     serverSelectionTimeoutMS=10000) as cliente:
-        coleccion = cliente.bankdoit_analytics.resumenes
-        coleccion.update_one({"_id": identificador}, {
-            "$set": {**resumen, "archivo": args.csv.name},
-            "$setOnInsert": {"corte_utc": datetime.now(timezone.utc)}}, upsert=True)
+    identificador = publicar(resumen, contenido, args.csv.name, "csv_sintetico")
     print("Resumen guardado en bankdoit_analytics.resumenes:", identificador)
 
 
