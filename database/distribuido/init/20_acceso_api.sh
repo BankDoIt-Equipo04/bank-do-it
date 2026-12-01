@@ -44,6 +44,10 @@ fi
 # 2. pg_hba.conf gestionado. Se valida antes de recargar; si tiene un
 #    error se restaura la versión anterior.
 cp "$PGDATA/pg_hba.conf" "$PGDATA/pg_hba.conf.anterior"
+# docker exec corre como root: la copia debe ser de postgres, o
+# pg_basebackup no puede leerla y el respaldo físico falla (#76).
+chown --reference="$PGDATA/pg_hba.conf" "$PGDATA/pg_hba.conf.anterior"
+chmod 600 "$PGDATA/pg_hba.conf.anterior"
 {
     echo "# Gestionado por /scripts/20_acceso_api.sh (#32). No editar a mano."
     echo "# TIPO   BASE         USUARIO          ORIGEN            MÉTODO"

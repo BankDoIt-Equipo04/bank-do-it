@@ -11,6 +11,7 @@
 # =====================================================================
 $ErrorActionPreference = 'Continue'
 Set-Location $PSScriptRoot
+. "$PSScriptRoot\firmas.ps1"
 $PROYECTO = if ($env:BANKDOIT_PROYECTO) { $env:BANKDOIT_PROYECTO } else { 'bankdoit-distribuido' }
 $P = if ($env:BANKDOIT_PREFIJO) { $env:BANKDOIT_PREFIJO } else { '' }
 $cfg = @{}
@@ -35,6 +36,7 @@ foreach ($c in $candidatos) {
 if ($primarios.Count -eq 0) { Write-Host 'No hay primarios corriendo.' -ForegroundColor Red; exit 1 }
 
 New-Item -ItemType Directory -Force respaldos\manifiestos | Out-Null
+$carpetaRespaldos = (Resolve-Path .\respaldos).Path
 $fallos = 0
 foreach ($frag in ($primarios.Keys | Sort-Object)) {
     $c = $primarios[$frag]
@@ -65,7 +67,19 @@ foreach ($frag in ($primarios.Keys | Sort-Object)) {
     Write-Host ("  físico: {0} ({1:N0} bytes)" -f $manifiesto.fisico, $manifiesto.fisico_bytes)
     Write-Host "  WAL archivado: $($manifiesto.wal_archivados) segmentos · retención: $($manifiesto.retencion)"
     Write-Host "  manifiesto: $ruta"
+    # Firma digital (#76): lista SHA-256 de los archivos firmada con Ed25519.
+    if (Test-Path $LLAVE_PRIVADA) {
+        try {
+            foreach ($tipo in 'logico', 'fisico') {
+                Write-Host "  firma $($tipo): $(New-FirmaRespaldo $carpetaRespaldos $frag $fecha $tipo)"
+            }
+        } catch { Write-Host "  $_" -ForegroundColor Red; $fallos++ }
+    } else {
+        Write-Host '  SIN FIRMA: genera las llaves con .\generar_llaves_firma.ps1' -ForegroundColor Yellow
+    }
 }
+$quitadas = Remove-FirmaHuerfana $carpetaRespaldos
+if ($quitadas) { Write-Host "Firmas de respaldos eliminados por la retención: $quitadas" }
 if ($fallos) { exit 1 }
 Write-Host ">>> Respaldo $fecha terminado" -ForegroundColor Green
 "FECHA_RESPALDO=$fecha"

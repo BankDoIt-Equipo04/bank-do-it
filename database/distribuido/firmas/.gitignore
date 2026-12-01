@@ -1,0 +1,4 @@
+# Llaves de firma de los respaldos (#76): se generan en cada equipo con
+# generar_llaves_firma.ps1 y nunca se suben al repositorio.
+*
+!.gitignore
