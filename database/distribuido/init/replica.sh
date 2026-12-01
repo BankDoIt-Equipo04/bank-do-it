@@ -9,6 +9,13 @@
 # =====================================================================
 set -euo pipefail
 PGDATA="${PGDATA:-/var/lib/postgresql/data}"
+# Con la CA disponible, la réplica exige TLS y valida que el primario tenga
+# un certificado de nuestra CA (#77). Sin ella, libpq usa "prefer".
+SSL_CONN=""
+if [ -f /var/lib/postgresql/tls/ca.crt ]; then
+    export PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/tls/ca.crt
+    SSL_CONN=" sslmode=verify-ca sslrootcert=/var/lib/postgresql/tls/ca.crt"
+fi
 
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
     echo "[$REPLICA_NOMBRE] Esperando al primario $PRIMARIO_HOST:$PRIMARIO_PUERTO..."
@@ -27,7 +34,7 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
 
     # Conexión al primario y ranura; standby.signal = arrancar como réplica.
     cat >> "$PGDATA/postgresql.auto.conf" <<EOF
-primary_conninfo = 'host=$PRIMARIO_HOST port=$PRIMARIO_PUERTO user=replicador password=$REPLICADOR_PASSWORD application_name=$REPLICA_NOMBRE'
+primary_conninfo = 'host=$PRIMARIO_HOST port=$PRIMARIO_PUERTO user=replicador password=$REPLICADOR_PASSWORD application_name=$REPLICA_NOMBRE$SSL_CONN'
 primary_slot_name = '$REPLICA_NOMBRE'
 EOF
     touch "$PGDATA/standby.signal"
