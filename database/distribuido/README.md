@@ -329,7 +329,7 @@ En la prueba, durante la partición `monitorear.ps1` alertó que ambos primarios
 | --- | --- | --- |
 | **Cifrado en reposo** de la clave derivada de las cuentas | AES-256 con `pgcrypto` (`pgp_sym_encrypt_bytea`). La llave llega al servidor como parámetro `bankdoit.clave_cifrado` (desde `BANKDOIT_CLAVE_CIFRADO` en `.env`), **no se guarda en la base**: no aparece en `pg_dump`, en los respaldos físicos ni en el volumen. `buscar_cuenta()` devuelve la clave ya descifrada, así que la API no cambia. Las cuentas existentes se cifran al aplicar `20_acceso_api.sh` | `init/21_directorio_cuentas.sql`, `init/tls.sh`, `init/replica.sh` |
 | **Rotación de contraseñas** sin detener el servicio | `ALTER ROLE ... PASSWORD` en los primarios; para `replicador` además actualiza `primary_conninfo` de las réplicas y la conexión de la suscripción del catálogo. Las conexiones abiertas siguen funcionando | `rotar_contrasenas.ps1 -Rol api\|replicador\|monitor` |
-| **Acceso por red** | `pg_hba.conf` sin reglas abiertas: la API solo con TLS y desde `API_ORIGEN_CIDR`; replicación, monitor y administración solo desde `RED_CIDR`. En el despliegue real, Firewall de Windows limitado a la subred de la red local o la VPN (ver abajo) | `init/20_acceso_api.sh` |
+| **Acceso por red** | `pg_hba.conf` sin reglas abiertas: la API solo con TLS y desde `API_ORIGEN_CIDR`; replicación, monitor y administración solo desde `RED_CIDR` y solo con TLS (#77). En el despliegue real, Firewall de Windows limitado a la subred de la red local o la VPN (ver abajo) | `init/20_acceso_api.sh` |
 | **Revisión de dependencias** (#75) | `pip-audit --strict` en cada push y PR: comprueba que todos los paquetes de Python (API, análisis y cliente de la base) existan en PyPI y no tengan vulnerabilidades conocidas. Si encuentra alguna, el workflow falla | `.github/workflows/backend.yml` |
 | **Pruebas en cada PR** | GitHub Actions: esquema + pruebas de integridad en una base vacía, y los dos fragmentos con réplicas, TLS y cifrado donde corren el cliente de verificación y la prueba de integración de la API de Luis (#33) | `.github/workflows/database.yml`, `ci/levantar_ci.sh` |
 
@@ -350,6 +350,29 @@ Para quitarla: `Remove-NetFirewallRule -DisplayName 'BANKDOIT PostgreSQL'`. Es u
 **Decisión sobre el cifrado:** se cifra la clave derivada porque es lo que permitiría atacar contraseñas fuera de línea si se filtra un respaldo. Las sales, alias y saldos no se cifran (no son secretos o se necesitan para consultar). Para el volumen completo se recomienda **BitLocker** en los dos equipos Windows; es un ajuste del sistema que hace cada dueño del equipo. **Limitaciones:** la llave está en la configuración del contenedor y la puede leer quien administre el equipo o tenga una sesión en la base (`current_setting`), así que el cifrado protege respaldos y discos, no a un servidor ya comprometido. **Guarda `BANKDOIT_CLAVE_CIFRADO` aparte de los respaldos:** sin ella, las cuentas restauradas no pueden iniciar sesión.
 
 Resultado en [evidencia/evidencia_seguridad.md](evidencia/evidencia_seguridad.md).
+
+### Captura de tráfico con tcpdump y Wireshark (#77)
+
+`probar_trafico.ps1` captura el puerto 5432 del primario impar con **tcpdump** y analiza la captura con **tshark** (Wireshark). tcpdump corre en un contenedor temporal que comparte la red del primario, así que no hace falta Npcap. Cada conexión envía una marca de texto reconocible: si viaja cifrada, la marca no aparece en ningún paquete.
+
+| Tráfico | Resultado |
+| --- | --- |
+| API → base (`bankdoit_api`, `verify-full`) | Cifrado con TLS 1.3. La consulta no aparece en la captura. Sin TLS, `pg_hba` la rechaza |
+| Replicación física primario → réplica | Cifrada con TLS 1.3 |
+| Suscripción del catálogo (replicación lógica) | Cifrada con TLS 1.3 |
+| Exportador de Prometheus | Cifrado con TLS 1.3 |
+
+**Hallazgo y corrección:**
+- La replicación iba cifrada solo porque libpq usa TLS por defecto (`sslmode=prefer`). Las reglas `host` de `pg_hba.conf` aceptaban también conexiones **sin cifrar** del administrador y del replicador. En la captura, la consulta del administrador apareció en claro.
+- Ahora `20_acceso_api.sh` usa `hostssl` para esos roles y agrega `hostnossl all all all reject`.
+- Las réplicas nuevas (`replica.sh`) y la suscripción del catálogo (`suscribir_catalogo.sh`) se conectan con `sslmode=verify-ca`: exigen TLS y validan que el otro nodo tenga un certificado de nuestra CA.
+- **En una instalación ya desplegada basta con volver a correr `20_acceso_api.sh` en los cuatro contenedores.** Las réplicas existentes siguen funcionando porque ya negociaban TLS.
+
+```powershell
+.\probar_trafico.ps1        # fase 1 (configuración aplicada) y fase 2 (TLS obligatorio)
+```
+
+Las capturas quedan en `capturas\trafico_fase1.pcap` y `capturas\trafico_fase2.pcap` para abrirlas con Wireshark. Están fuera del repositorio porque incluyen el intercambio de autenticación. En el despliegue real entre los equipos de Luis, este tráfico viaja además dentro del túnel de Tailscale (WireGuard). Resultado en [evidencia/evidencia_trafico.md](evidencia/evidencia_trafico.md).
 
 ## Análisis en MongoDB desde PostgreSQL con seudonimización (#62)
 

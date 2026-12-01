@@ -15,9 +15,16 @@ if [ "$existe" != "0" ]; then
     exit 0
 fi
 
+# Con la CA disponible, la suscripción exige TLS y valida el certificado
+# del primario impar (#77).
+SSL_CONN=""
+if [ -f /var/lib/postgresql/tls/ca.crt ]; then
+    SSL_CONN=" sslmode=verify-ca sslrootcert=/var/lib/postgresql/tls/ca.crt"
+fi
+
 psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
 "CREATE SUBSCRIPTION catalogo
-   CONNECTION 'host=$CATALOGO_HOST port=$CATALOGO_PUERTO dbname=$POSTGRES_DB user=replicador password=$REPLICADOR_PASSWORD'
+   CONNECTION 'host=$CATALOGO_HOST port=$CATALOGO_PUERTO dbname=$POSTGRES_DB user=replicador password=$REPLICADOR_PASSWORD$SSL_CONN'
    PUBLICATION catalogo"
 
 echo "Suscripción al catálogo creada (origen $CATALOGO_HOST:$CATALOGO_PUERTO)."

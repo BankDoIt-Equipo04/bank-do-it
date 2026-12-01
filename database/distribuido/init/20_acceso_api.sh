@@ -62,12 +62,15 @@ chmod 600 "$PGDATA/pg_hba.conf.anterior"
     done
     echo "host     all          bankdoit_api     all               reject         # API sin TLS u otro origen"
     echo "host     all          bankdoit_analitica all             reject         # análisis sin TLS u otro origen"
+    # Replicación, catálogo y administración solo con TLS (#77): con "host"
+    # un cliente con sslmode=disable o prefer podía conectarse en claro.
     for cidr in $RED_CIDR; do
-        echo "host     replication  replicador       $cidr   scram-sha-256  # réplica física"
-        echo "host     $BASE     replicador       $cidr   scram-sha-256  # suscripción del catálogo"
-        echo "host     all          $USUARIO         $cidr   scram-sha-256  # administración remota"
+        echo "hostssl  replication  replicador       $cidr   scram-sha-256  # réplica física"
+        echo "hostssl  $BASE     replicador       $cidr   scram-sha-256  # suscripción del catálogo"
+        echo "hostssl  all          $USUARIO         $cidr   scram-sha-256  # administración remota"
         echo "hostssl  $BASE     bankdoit_monitor $cidr   scram-sha-256  # exportador de Prometheus (#59)"
     done
+    echo "hostnossl all         all              all               reject         # todo lo demás sin TLS (#77)"
 } > "$PGDATA/pg_hba.conf"
 
 errores=$(psql_admin -tAc "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL")
