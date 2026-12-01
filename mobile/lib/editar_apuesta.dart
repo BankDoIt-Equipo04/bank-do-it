@@ -179,7 +179,13 @@ class _RegistroState extends State<Registro> {
                   TextFormField(
                     enabled: editable,
                     controller: control,
-                    decoration: InputDecoration(labelText: campo),
+                    autovalidateMode: campo == 'Monto'
+                        ? AutovalidateMode.onUserInteraction
+                        : AutovalidateMode.disabled,
+                    decoration: InputDecoration(
+                      labelText: campo,
+                      errorMaxLines: 3,
+                    ),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
@@ -190,6 +196,15 @@ class _RegistroState extends State<Registro> {
                       }
                       if (campo == 'Monto' && n <= 0) {
                         return 'El monto debe ser positivo.';
+                      }
+                      if (campo == 'Monto' &&
+                          !widget.borradores.saldoPorActualizar) {
+                        final saldo = widget.historial.disponible;
+                        final disponible = double.tryParse(saldo);
+                        if (disponible != null &&
+                            n > (disponible * 100).round()) {
+                          return 'Saldo insuficiente. Tienes ${dinero(saldo)} disponibles. Reduce el monto o agrega una aportación en Bankroll.';
+                        }
                       }
                       if (campo == 'Cuota' && (n <= 100 || n > 999999)) {
                         return 'Usa una cuota mayor que 1 y de hasta 9999.99.';

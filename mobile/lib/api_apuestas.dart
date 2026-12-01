@@ -203,6 +203,7 @@ class ApiApuestas {
             'Ya existe ese partido a esa hora. Revisa la jornada.',
           'equipos_invalidos' =>
             'Elige dos equipos distintos del mismo deporte.',
+          'saldo_insuficiente' when ruta.endsWith('/apuestas') => 'No se registró la apuesta porque el saldo disponible es insuficiente. Reduce el monto o agrega una aportación en Bankroll.',
           'saldo_insuficiente' => 'Saldo insuficiente.',
           'resultado_en_conflicto' => 'La apuesta ya tiene otro resultado. Vuelve al historial y actualiza.',
           _ => detalle is String ? detalle : 'Revisa los datos de la apuesta.',

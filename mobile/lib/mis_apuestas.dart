@@ -97,13 +97,14 @@ class MisApuestas extends StatefulWidget {
     required this.api,
     required this.historial,
     required this.actualizar,
+    required this.irABankroll,
     super.key,
   });
   final Borradores borradores;
   final bool movil;
   final ApiApuestas api;
   final Historial historial;
-  final VoidCallback actualizar;
+  final VoidCallback actualizar, irABankroll;
   @override
   State<MisApuestas> createState() => _MisApuestasState();
 }
@@ -129,8 +130,32 @@ class _MisApuestasState extends State<MisApuestas> {
       (a) => a['estado'] == filtros[seleccion].key,
     );
     final registrar = FilledButton(
-      onPressed: () =>
-          abrir(Registro(borradores: widget.borradores, historial: h)),
+      onPressed: () async {
+        if (!local.saldoPorActualizar && centavos(h.disponible) == 0) {
+          final ir = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('No tienes saldo para apostar'),
+              content: const Text(
+                'Tu saldo disponible es \$0. Para registrar una apuesta, agrega una aportación en Bankroll.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cerrar'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Ir a Bankroll'),
+                ),
+              ],
+            ),
+          );
+          if (ir == true && mounted) widget.irABankroll();
+          return;
+        }
+        await abrir(Registro(borradores: local, historial: h));
+      },
       child: const Text('+ Registrar apuesta'),
     );
     void detalle(Json a) =>
