@@ -17,3 +17,11 @@ La prueba empieza con $1000 disponibles. Flutter envía una apuesta de $100 y la
 2. En las herramientas de desarrollo de Chrome, abran **Network** y seleccionen **Offline**. Registren una apuesta con una selección reconocible. En «Mis apuestas» deben ver **Pendiente de sincronizar** y la fecha del último saldo confirmado.
 3. En **Network**, vuelvan a **No throttling**. Dejen «Mis apuestas» abierta. En el siguiente reintento automático (cada 10 segundos) debe aparecer la confirmación de la API. También pueden pulsar **Actualizar historial**.
 4. Para la evidencia, capturen el borrador pendiente y luego la apuesta confirmada con el nuevo saldo. Para comprobar específicamente la pérdida de la respuesta después de guardar, usen la prueba de las dos terminales.
+
+### Borradores en Android
+
+Android guarda la cola en la base privada `bankdoit_borradores.db`. Cada borrador pertenece a una cuenta y un servidor. La primera apertura migra la cola anterior de SharedPreferences conservando la clave de cada operación. El último saldo consultado sigue en preferencias para poder mostrarlo sin conexión.
+
+Para comprobarlo en el teléfono, inicia sesión, abre el historial con saldo, desconecta la red y guarda una apuesta. Verifica que aparece pendiente y cierra la app. Recupera la conexión, vuelve a abrirla e inicia sesión con la misma cuenta. Comprueba que aparece una sola apuesta, que el saldo bajó una sola vez y que desapareció el borrador. La prueba automatizada de migración y reapertura se ejecuta desde `mobile` con `flutter test test/borradores_sqlite_test.dart`.
+
+El 1 de diciembre de 2026 se comprobó la persistencia en un Samsung SM-S731B con Android 16. La cuenta de ensayo empezó con [$1,000 disponibles](evidencias/sqlite-android/01-saldo-inicial.png). Al interrumpir la conexión con la API, la app guardó [un borrador de $100](evidencias/sqlite-android/02-borrador-sin-conexion.png). Tras forzar el cierre se comprobó que el borrador seguía en SQLite. Al reconectar y abrir la misma cuenta, [quedaron $900 disponibles y $100 en juego](evidencias/sqlite-android/03-reconexion-confirmada.png), con una sola apuesta en el servidor y cero borradores locales.

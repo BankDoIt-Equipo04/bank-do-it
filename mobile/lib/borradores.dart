@@ -1,11 +1,20 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_apuestas.dart';
 
 class Borradores {
-  Borradores(this.api);
+  Borradores(this.api, {DatabaseFactory? fabrica})
+    : _fabrica =
+          fabrica ?? (!kIsWeb && Platform.isAndroid ? databaseFactory : null);
+  final DatabaseFactory? _fabrica;
+  Database? _db;
+  final Map<String, String> _filas = {};
   final ApiApuestas api;
   String get _prefijo => 'bankdoit.${ApiApuestas.servidor}.${api.usuario}.';
   late SharedPreferences _local;
@@ -18,6 +27,59 @@ class Borradores {
 
   Future<void> abrir() async {
     _local = await SharedPreferences.getInstance();
+    final fabrica = _fabrica;
+    if (fabrica != null) {
+      final ruta = await fabrica.getDatabasesPath();
+      final db = await fabrica.openDatabase(
+        '$ruta/bankdoit_borradores.db',
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await db.execute(
+              'CREATE TABLE borrador (cuenta TEXT NOT NULL, clave TEXT NOT NULL, contenido TEXT NOT NULL, PRIMARY KEY (cuenta, clave))',
+            );
+            await db.execute(
+              'CREATE TABLE migracion (cuenta TEXT PRIMARY KEY)',
+            );
+          },
+        ),
+      );
+      final anteriores = _local
+          .getKeys()
+          .where((k) => k.startsWith(_cola))
+          .toList();
+      await db.transaction((tx) async {
+        final migrada = await tx.query(
+          'migracion',
+          where: 'cuenta = ?',
+          whereArgs: [_prefijo],
+        );
+        if (migrada.isNotEmpty) return;
+        for (final k in anteriores) {
+          final contenido = _local.getString(k)!;
+          await tx.insert('borrador', {
+            'cuenta': _prefijo,
+            'clave': k.substring(_cola.length),
+            'contenido': contenido,
+          });
+        }
+        await tx.insert('migracion', {'cuenta': _prefijo});
+      });
+      // La marca y los datos se confirman juntos antes de limpiar las preferencias.
+      for (final k in anteriores) {
+        await _local.remove(k);
+      }
+      final registros = await db.query(
+        'borrador',
+        where: 'cuenta = ?',
+        whereArgs: [_prefijo],
+      );
+      _filas.clear();
+      for (final fila in registros) {
+        _filas[fila['clave'] as String] = fila['contenido'] as String;
+      }
+      _db = db;
+    }
     final copia = _local.getString('${_prefijo}historial');
     if (copia != null) {
       final j = jsonDecode(copia);
@@ -27,18 +89,50 @@ class Borradores {
   }
 
   List<Json> get lista => [
-    for (final k in _local.getKeys().where((k) => k.startsWith(_cola)))
-      jsonDecode(_local.getString(k)!) as Json,
+    for (final contenido
+        in _db == null
+            ? _local
+                  .getKeys()
+                  .where((k) => k.startsWith(_cola))
+                  .map((k) => _local.getString(k)!)
+            : _filas.values)
+      jsonDecode(contenido) as Json,
   ]..sort((a, b) => (a['creado'] as String).compareTo(b['creado']));
 
   Future<void> guardar(Json b) async {
-    if (!await _local.setString('$_cola${b['clave']}', jsonEncode(b))) {
+    final clave = b['clave'] as String;
+    final contenido = jsonEncode(b);
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.insert('borrador', {
+          'cuenta': _prefijo,
+          'clave': clave,
+          'contenido': contenido,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        _filas[clave] = contenido;
+      } on DatabaseException {
+        throw FalloApi('No se pudo conservar el borrador en este dispositivo.');
+      }
+    } else if (!await _local.setString('$_cola$clave', contenido)) {
       throw FalloApi('No se pudo conservar el borrador en este dispositivo.');
     }
   }
 
   Future<void> quitar(String clave) async {
-    if (!await _local.remove('$_cola$clave')) {
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.delete(
+          'borrador',
+          where: 'cuenta = ? AND clave = ?',
+          whereArgs: [_prefijo, clave],
+        );
+        _filas.remove(clave);
+      } on DatabaseException {
+        throw FalloApi('No se pudo actualizar el borrador local.');
+      }
+    } else if (!await _local.remove('$_cola$clave')) {
       throw FalloApi('No se pudo actualizar el borrador local.');
     }
   }
