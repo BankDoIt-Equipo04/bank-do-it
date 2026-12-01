@@ -26,7 +26,9 @@ def centesimas(serie, enteros):
     return unidad * 100 + fraccion
 
 
-def resumir(contenido):
+def limpiar(contenido):
+    """Valida el CSV y devuelve (filas válidas, auditoría de descartes).
+    La reutiliza la carga a PostgreSQL (#73) para aplicar las mismas reglas."""
     datos = pd.read_csv(io.BytesIO(contenido), dtype="string", keep_default_na=False, encoding="utf-8-sig")
     requeridas = {"apuesta_id", "usuario_id", "clave_operacion", "partido_id", "deporte",
                   "monto", "cuota", "estado", "registrada_en", "resuelta_en"}
@@ -56,6 +58,11 @@ def resumir(contenido):
     descartar(registro.isna() | (pendiente & datos.resuelta_en.ne("")) |
               (~pendiente & (resolucion.isna() | resolucion.lt(registro))), "fechas_invalidas")
     auditoria["validas"] = len(datos)
+    return datos, auditoria
+
+
+def resumir(contenido):
+    datos, auditoria = limpiar(contenido)
     resumenes = []
     for deporte, grupo in datos.groupby("deporte", sort=True):
         resumenes.append({"deporte": deporte, "apuestas": len(grupo),

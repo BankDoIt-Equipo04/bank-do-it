@@ -339,6 +339,39 @@ Cada contenido distinto crea un corte nuevo y repetir sin cambios conserva el co
 
 Con el despliegue del #60 (PC de escritorio de Luis = Nodo A, laptop = Nodo B, por Tailscale), las pruebas de distribución, latencia, partición y caída se ejecutan desde la computadora de Osvaldo con `cliente/probar_dos_equipos.py`, que se conecta por TLS a las cuatro instancias y pide a Luis cada acción física. Pasos, preparación y cómo volver a la configuración original: [GUIA_PRUEBAS_DOS_EQUIPOS.md](GUIA_PRUEBAS_DOS_EQUIPOS.md). El script se ensayó completo contra la simulación local (`--simulacion`).
 
+Resultado con los equipos reales: 31 de 31 comprobaciones, incluidas la partición de red y la caída del primario par. Escrituras con réplica síncrona entre equipos de unos 150 a 180 ms de mediana. Detalle en [evidencia/evidencia_dos_equipos.md](evidencia/evidencia_dos_equipos.md).
+
+## Carga de los datos sintéticos (#73)
+
+`analytics/cargar_postgres.py` carga el CSV de 100 mil apuestas (`analytics/datos/BANKDOIT_apuestas_100000.csv`) en los dos fragmentos para que la fragmentación, la replicación y el monitoreo se observen con carga real:
+
+1. **Limpieza:** reutiliza `limpiar()` de `procesar.py`, las mismas reglas del análisis. Quedan 66,458 apuestas válidas. Se descartan 200 duplicadas, 100 montos inválidos, 100 estados inválidos y 33,142 de Baloncesto, que está fuera del catálogo.
+2. **Catálogo:** 800 partidos y sus equipos se escriben en el primario impar, que es su dueño. Llegan al fragmento par por la suscripción `catalogo`, y el script espera a que lleguen.
+3. **Fragmentos:** cada primario recibe los usuarios de su paridad con su bankroll, un `saldo_inicial`, las apuestas y sus movimientos (`reserva` y `liquidacion`, con la misma regla que `resolver_apuesta()`), con las fechas del CSV. Todo el fragmento va en **una transacción** que confirma su réplica síncrona: si algo falla, no queda nada a medias.
+
+| Fragmento | Usuarios | Apuestas | Movimientos |
+| --- | --- | --- | --- |
+| impar (Nodo A, réplica en B) | 500 | 33,297 | 66,800 |
+| par (Nodo B, réplica en A) | 500 | 33,161 | 66,567 |
+
+En total son unas **200 mil filas**. Decisiones:
+- **Identificadores:** los usuarios sintéticos usan `usuario_id = 900000 + id del CSV`. Así conservan la paridad y no chocan con las cuentas reales del directorio, que empiezan en 1001.
+- **Sin acceso:** no están en el directorio de cuentas y no tienen contraseña, así que no pueden iniciar sesión.
+- **Saldo inicial:** cubre la suma de sus apuestas, por eso ningún saldo queda negativo.
+- **Repetible:** repetir la carga no duplica nada.
+
+```powershell
+cd analytics
+# Variables: BANKDOIT_PG_IMPAR_DSN, BANKDOIT_PG_PAR_DSN (primarios) y POSTGRES_PASSWORD (administrador)
+.\.venv\Scripts\python.exe cargar_postgres.py --solo-validar   # solo limpia y cuenta
+.\.venv\Scripts\python.exe cargar_postgres.py                  # carga
+.\probar_carga.ps1                                             # ensayo con todas las comprobaciones
+```
+
+**En los equipos reales** se corre desde la computadora de Osvaldo por Tailscale, con las cadenas `host=nodo-a.bankdoit hostaddr=100.99.43.35 port=5441 ...` y `host=nodo-b.bankdoit hostaddr=100.108.222.106 port=5451 ...` (`sslmode=verify-full`).
+
+**Panel de crecimiento en Grafana:** el exportador publica `bankdoit_nodo_tamano_bytes`, que es el tamaño de cada instancia, y `bankdoit_tabla_bytes` / `bankdoit_tabla_filas`, que son el tamaño y las filas por tabla (`monitoreo/queries.yaml`). El tablero agrega tres paneles: *Crecimiento del almacenamiento por instancia*, *Tamaño por tabla en los primarios* y *Filas por tabla en los primarios*. Al cargar se ve el salto en las cuatro instancias, y cada réplica crece igual que su primario. Resultado en [evidencia/evidencia_carga_sintetica.md](evidencia/evidencia_carga_sintetica.md).
+
 ## Consideraciones y pendientes
 
 - **Escrituras en espera si cae la réplica.** Con replicación síncrona, si el otro equipo se desconecta, el primario deja los `COMMIT` en espera en lugar de confirmar sin copia. Es la postura CP acordada: la app guarda borradores (ver #18).

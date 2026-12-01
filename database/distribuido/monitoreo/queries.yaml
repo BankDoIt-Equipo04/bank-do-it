@@ -7,7 +7,8 @@ bankdoit_nodo:
            COALESCE(retraso_replica_segundos, 0) AS retraso_replica_segundos,
            COALESCE(wal_recibido_sin_aplicar_bytes, 0) AS wal_recibido_sin_aplicar_bytes,
            fallos_archivo, CASE WHEN archivo_al_dia THEN 1 ELSE 0 END AS archivo_al_dia,
-           COALESCE(descuadres_ultimo_mantenimiento, 0) AS descuadres_ultimo_mantenimiento
+           COALESCE(descuadres_ultimo_mantenimiento, 0) AS descuadres_ultimo_mantenimiento,
+           tamano_bytes
       FROM estado_nodo()
   metrics:
     - fragmento: {usage: "LABEL", description: "Fragmento (impar o par)"}
@@ -23,6 +24,20 @@ bankdoit_nodo:
     - fallos_archivo: {usage: "COUNTER", description: "Fallos del archivado de WAL"}
     - archivo_al_dia: {usage: "GAUGE", description: "1 si el archivado de WAL está al día"}
     - descuadres_ultimo_mantenimiento: {usage: "GAUGE", description: "Bankrolls descuadrados en el último mantenimiento"}
+    - tamano_bytes: {usage: "GAUGE", description: "Tamaño de la base bankdoit en disco (#73)"}
+
+# Crecimiento del almacenamiento por tabla (#73). pg_stat_user_tables y
+# pg_total_relation_size no exponen datos de las filas, solo tamaños.
+bankdoit_tabla:
+  query: >-
+    SELECT relname AS tabla, pg_total_relation_size(relid) AS bytes, n_live_tup AS filas
+      FROM pg_stat_user_tables
+     WHERE schemaname = 'public'
+       AND relname IN ('usuario', 'bankroll', 'apuesta', 'movimiento', 'partido', 'equipo', 'cuenta', 'sesion')
+  metrics:
+    - tabla: {usage: "LABEL", description: "Tabla"}
+    - bytes: {usage: "GAUGE", description: "Tamaño de la tabla con índices y TOAST"}
+    - filas: {usage: "GAUGE", description: "Filas vivas estimadas por PostgreSQL"}
 
 bankdoit_replica:
   query: >-
