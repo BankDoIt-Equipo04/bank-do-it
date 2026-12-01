@@ -16,11 +16,20 @@ jobs:
         with:
           python-version: '3.13'
       - name: Instalar herramientas
-        run: python -m pip install -r requirements.txt pytest-cov==7.1.0 ruff==0.17.5 bandit==1.9.4
+        run: python -m pip install -r requirements.txt pytest-cov==7.1.0 ruff==0.17.5 bandit==1.9.4 pip-audit==2.10.1
       - name: Revisar estilo con Ruff
         run: python -m ruff check app tests
       - name: Revisar seguridad con Bandit
         run: python -m bandit -q -r app
+      # Revisión de dependencias (#75): cada paquete debe existir en PyPI y no
+      # tener vulnerabilidades conocidas. Cubre la API, el análisis y el
+      # cliente de la base de datos. Falla si encuentra alguna.
+      - name: Revisar dependencias con pip-audit
+        run: >-
+          python -m pip_audit --strict --desc on --progress-spinner off
+          -r requirements.txt
+          -r ../analytics/requirements.txt
+          -r ../database/distribuido/cliente/requirements.txt
       - name: Ejecutar pruebas y comprobar cobertura
         run: python -m pytest -q --cov=app.apuestas --cov=app.bankroll --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=60
       - name: Guardar reporte de cobertura
