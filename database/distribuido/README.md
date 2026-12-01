@@ -335,6 +335,10 @@ cd analytics
 
 Cada contenido distinto crea un corte nuevo y repetir sin cambios conserva el corte anterior, así que una apuesta confirmada en PostgreSQL aparece en el siguiente corte. **Para Luis:** `/resultados/globales` toma el corte más reciente sin importar el origen; conviene filtrar por `origen = "postgresql"` para que la app muestre siempre los datos reales. Resultado en [evidencia/evidencia_analitica.md](evidencia/evidencia_analitica.md).
 
+## Pruebas entre los dos equipos reales (#61)
+
+Con el despliegue del #60 (PC de escritorio de Luis = Nodo A, laptop = Nodo B, por Tailscale), las pruebas de distribución, latencia, partición y caída se ejecutan desde la computadora de Osvaldo con `cliente/probar_dos_equipos.py`, que se conecta por TLS a las cuatro instancias y pide a Luis cada acción física. Pasos, preparación y cómo volver a la configuración original: [GUIA_PRUEBAS_DOS_EQUIPOS.md](GUIA_PRUEBAS_DOS_EQUIPOS.md). El script se ensayó completo contra la simulación local (`--simulacion`).
+
 ## Consideraciones y pendientes
 
 - **Escrituras en espera si cae la réplica.** Con replicación síncrona, si el otro equipo se desconecta, el primario deja los `COMMIT` en espera en lugar de confirmar sin copia. Es la postura CP acordada: la app guarda borradores (ver #18).
