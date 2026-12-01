@@ -98,6 +98,22 @@ void main() {
           await tester.pumpAndSettle();
           expect(cambios, 1);
           expect(find.byType(Image), findsOneWidget);
+          if (movil) {
+            final galeria = find.text('Elegir de la galería');
+            await tester.tap(galeria);
+            await tester.pumpAndSettle();
+            expect(picker.origen, ImageSource.gallery);
+            expect(cambios, 1);
+            picker.siguiente = XFile.fromData(
+              bytes,
+              name: 'captura.png',
+              mimeType: 'image/png',
+            );
+            await tester.tap(galeria);
+            await tester.pumpAndSettle();
+            expect(cambios, 2);
+            expect(fotos['/usuarios/3/apuestas/7/recuerdo'], bytes);
+          }
           await abrir(8);
           expect(find.byType(Image), findsNothing);
           await abrir(7);
