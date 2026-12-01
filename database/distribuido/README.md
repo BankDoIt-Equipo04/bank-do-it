@@ -244,6 +244,41 @@ Resultado en [evidencia/evidencia_respaldos.md](evidencia/evidencia_respaldos.md
 
 **Restaurar en producción:** detener la API, restaurar el respaldo físico en el primario afectado siguiendo el mismo procedimiento de la prueba (`restore_command` y `recovery_target_name` o `recovery_target_time`), reconstruir su réplica con `pg_basebackup` y conciliar. **Copiar `respaldos\` fuera del equipo** (otro disco, otra casa o almacenamiento en la nube, cifrado): un respaldo en el mismo disco no protege si se pierde el equipo. Para programarlo a diario se puede usar el Programador de tareas de Windows con `powershell -File <ruta>\respaldar.ps1`.
 
+### Firma digital de los respaldos (#76)
+
+Cada respaldo queda **firmado con una llave privada Ed25519** (OpenSSL 3). Así se puede comprobar, antes de restaurar o después de copiarlo a otro equipo, que nadie lo alteró y que lo generó nuestro sistema.
+
+| Pieza | Qué hace |
+| --- | --- |
+| `generar_llaves_firma.ps1` | Genera el par en `firmas\`: `respaldos_firma.key` es la **privada** (solo la lee el usuario que respalda, Git la ignora y no se comparte) y `respaldos_firma.pub` es la **pública** (se comparte con quien verifica) |
+| `respaldar.ps1` | Tras cada respaldo escribe en `respaldos\firmas\` una lista con el SHA-256 de cada archivo, una para el lógico (dump, roles y manifiesto) y otra para el físico (tar.gz y `backup_manifest`), y la **firma con la llave privada**. Al aplicar la retención borra las firmas de los respaldos eliminados |
+| `verificar_respaldos.ps1` | Comprueba la firma de cada lista con la **llave pública** y recalcula el SHA-256 de cada archivo. Si algo no cuadra sale con código 1 y avisa que no se restaure |
+| `firmas.ps1` | Funciones compartidas. OpenSSL corre en un contenedor desechable con la imagen de PostgreSQL del proyecto, así que no hay que instalar nada en Windows |
+
+```powershell
+.\generar_llaves_firma.ps1                          # una vez por equipo
+.\respaldar.ps1                                     # ahora firma cada respaldo
+.\verificar_respaldos.ps1                           # antes de restaurar
+.\verificar_respaldos.ps1 -Respaldos D:\copia\respaldos -LlavePublica C:\ruta\respaldos_firma.pub
+.\probar_firmas.ps1                                 # ensayo con alteraciones
+```
+
+En la prueba, `verificar_respaldos.ps1` aceptó los respaldos intactos y detectó estos casos:
+- un byte cambiado en el dump
+- un atacante que además corrige el SHA-256 en la lista
+- la lista firmada con la llave de un atacante
+- una firma borrada
+- un archivo faltante
+
+**Limitaciones:**
+- **La llave pública tiene que venir de un lugar confiable,** no de junto al respaldo: con la pública del atacante su firma "pasaría".
+- **La llave privada vive en el equipo que respalda,** así que la firma protege las copias y los traslados, no a un servidor ya comprometido.
+- **El WAL archivado no se firma,** porque cambia continuamente. PostgreSQL valida cada segmento con su propio CRC.
+
+Resultado en [evidencia/evidencia_firmas.md](evidencia/evidencia_firmas.md).
+
+**Corrección encontrada en esta prueba:** `20_acceso_api.sh` corría como root y dejaba `pg_hba.conf.anterior` con dueño root dentro de la carpeta de datos. Por eso `pg_basebackup` no podía leerla y **el respaldo físico fallaba** después de configurar el acceso de la API. Ahora la copia queda a nombre de `postgres`. En una instalación ya desplegada basta con volver a correr `20_acceso_api.sh` en los cuatro contenedores.
+
 ## Respaldo de MongoDB de análisis (#58)
 
 La base `bankdoit_analytics` (colección `resumenes`, un documento por archivo procesado con su `corte_utc`) se respalda con `mongodump` desde `analytics\`:
