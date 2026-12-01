@@ -325,6 +325,8 @@ En la prueba, durante la partición `monitorear.ps1` alertó que ambos primarios
 
 ## Seguridad y pruebas en CI (#63)
 
+El análisis de riesgos del sistema completo (activos, vulnerabilidades, amenazas, defensas y riesgos de la IA, con la tríada CIA) está en [docs/seguridad/analisis_riesgos.md](../../docs/seguridad/analisis_riesgos.md) (#78).
+
 | Control | Cómo | Dónde |
 | --- | --- | --- |
 | **Cifrado en reposo** de la clave derivada de las cuentas | AES-256 con `pgcrypto` (`pgp_sym_encrypt_bytea`). La llave llega al servidor como parámetro `bankdoit.clave_cifrado` (desde `BANKDOIT_CLAVE_CIFRADO` en `.env`), **no se guarda en la base**: no aparece en `pg_dump`, en los respaldos físicos ni en el volumen. `buscar_cuenta()` devuelve la clave ya descifrada, así que la API no cambia. Las cuentas existentes se cifran al aplicar `20_acceso_api.sh` | `init/21_directorio_cuentas.sql`, `init/tls.sh`, `init/replica.sh` |
