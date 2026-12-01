@@ -335,6 +335,108 @@
         "graphMode": "none",
         "textMode": "value_and_name"
       }
+    },
+    {
+      "id": 8,
+      "title": "Crecimiento del almacenamiento por instancia",
+      "type": "timeseries",
+      "description": "Tamaño de la base bankdoit en cada instancia (#73). El primario y su réplica deben crecer igual.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "bankdoit_nodo_tamano_bytes",
+          "legendFormat": "{{instancia}} ({{rol}} {{fragmento}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 9,
+      "title": "Tamaño por tabla en los primarios",
+      "type": "timeseries",
+      "description": "Tamaño con índices de cada tabla en los dos primarios (#73).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "bankdoit_tabla_bytes * on(instancia) group_left(fragmento) (bankdoit_nodo_replicas_esperadas{rol=\"primario\"} * 0 + 1)",
+          "legendFormat": "{{tabla}} · {{fragmento}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 10,
+      "title": "Filas por tabla en los primarios",
+      "type": "timeseries",
+      "description": "Filas vivas estimadas por PostgreSQL en cada fragmento (#73).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "bankdoit_tabla_filas * on(instancia) group_left(fragmento) (bankdoit_nodo_replicas_esperadas{rol=\"primario\"} * 0 + 1)",
+          "legendFormat": "{{tabla}} · {{fragmento}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {}
     }
   ]
 }
