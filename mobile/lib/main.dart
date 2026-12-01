@@ -213,6 +213,7 @@ class _PrincipalState extends State<Principal> {
           index: actual.index,
           children: [
             MisApuestas(
+              irABankroll: () => seleccionar(Seccion.bankroll.index),
               borradores: borradores,
               movil: movil,
               api: api,
