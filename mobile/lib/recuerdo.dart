@@ -13,13 +13,13 @@ class SelectorFoto {
   final ImagePicker _picker;
   bool get camara => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   String get _pendiente => 'captura:${ApiApuestas.servidor}:$usuario';
-  Future<XFile?> elegir(int id) async {
+  Future<XFile?> elegir(int id, ImageSource origen) async {
     if (!camara) return _picker.pickImage(source: ImageSource.gallery);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_pendiente, id);
     try {
       return await _picker.pickImage(
-        source: ImageSource.camera,
+        source: origen,
         maxWidth: 3000,
         maxHeight: 3000,
         imageQuality: 90,
@@ -79,14 +79,17 @@ class _RecuerdoState extends State<Recuerdo> {
     await selector.recuperar(widget.api);
     imagen = await widget.api.foto(widget.apuestaId);
   });
-  Future<void> elegir() => ejecutar(() async {
-    final archivo = await selector.elegir(widget.apuestaId);
+  Future<void> elegir(ImageSource origen) => ejecutar(() async {
+    final archivo = await selector.elegir(widget.apuestaId, origen);
     if (archivo == null) return;
     final bytes = await selector.leer(archivo);
     await widget.api.foto(widget.apuestaId, contenido: bytes);
     imagen = bytes;
-  });
-  Future<void> ejecutar(Future<void> Function() accion) async {
+  }, origen: origen);
+  Future<void> ejecutar(
+    Future<void> Function() accion, {
+    ImageSource? origen,
+  }) async {
     setState(() {
       ocupado = true;
       error = null;
@@ -97,7 +100,9 @@ class _RecuerdoState extends State<Recuerdo> {
       error = e.mensaje;
     } on PlatformException catch (e) {
       error = e.code.contains('denied')
-          ? 'Permite el acceso a la cámara para tomar la foto.'
+          ? (origen == ImageSource.gallery
+                ? 'Permite el acceso a la imagen para adjuntarla.'
+                : 'Permite el acceso a la cámara para tomar la foto.')
           : 'No se pudo abrir la cámara o el selector de imágenes.';
     } catch (_) {
       error = 'No se pudo cargar la imagen. Inténtalo de nuevo.';
@@ -137,12 +142,23 @@ class _RecuerdoState extends State<Recuerdo> {
             ),
           ],
         ),
-      OutlinedButton.icon(
-        onPressed: ocupado ? null : elegir,
-        icon: Icon(
-          selector.camara ? Icons.photo_camera_outlined : Icons.image_outlined,
-        ),
-        label: Text(selector.camara ? 'Tomar foto' : 'Seleccionar imagen'),
+      Wrap(
+        spacing: 8,
+        children: [
+          if (selector.camara)
+            OutlinedButton.icon(
+              onPressed: ocupado ? null : () => elegir(ImageSource.camera),
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('Tomar foto'),
+            ),
+          OutlinedButton.icon(
+            onPressed: ocupado ? null : () => elegir(ImageSource.gallery),
+            icon: const Icon(Icons.image_outlined),
+            label: Text(
+              selector.camara ? 'Elegir de la galería' : 'Seleccionar imagen',
+            ),
+          ),
+        ],
       ),
     ],
   );
