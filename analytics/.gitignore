@@ -1,2 +1,4 @@
 .venv/
 __pycache__/
+# CSV generado con generar_datos.py (#96): se reproduce con el mismo comando.
+datos/BANKDOIT_apuestas_generado.csv

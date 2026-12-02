@@ -431,6 +431,21 @@ cd analytics
 
 **En los equipos reales** se corre desde la computadora de Osvaldo por Tailscale, con las cadenas `host=nodo-a.bankdoit hostaddr=100.99.43.35 port=5441 ...` y `host=nodo-b.bankdoit hostaddr=100.108.222.106 port=5451 ...` (`sslmode=verify-full`).
 
+**Generador reproducible (#96):** `analytics/generar_datos.py` crea el CSV desde cero. Con la misma semilla produce **el mismo archivo, byte por byte**, y solo usa la biblioteca estándar.
+- **Contenido:** 1,000 usuarios y 1,200 partidos de Fútbol, Fútbol americano y Baloncesto (este último fuera del catálogo, para probar el filtro).
+- **Resultados coherentes:** cada partido tiene un ganador, una apuesta gana si eligió a ese equipo, y los partidos de las últimas 30 horas siguen pendientes.
+- **Errores intencionales,** en la misma proporción que el CSV original: 0.2 % de duplicados, 0.1 % de montos inválidos y 0.1 % de estados desconocidos.
+
+```powershell
+cd analytics
+.\.venv\Scripts\python.exe generar_datos.py                     # 100,000 filas, semilla 2026 -> datos\BANKDOIT_apuestas_generado.csv
+.\.venv\Scripts\python.exe generar_datos.py --registros 250000 --semilla 7 --salida datos\otro.csv
+.\.venv\Scripts\python.exe procesar.py --csv datos\BANKDOIT_apuestas_generado.csv        # resúmenes en MongoDB
+.\.venv\Scripts\python.exe cargar_postgres.py --csv datos\BANKDOIT_apuestas_generado.csv # fragmentos de PostgreSQL
+```
+
+El archivo generado no se sube al repositorio, porque se reproduce con el mismo comando. Resultado en [evidencia/evidencia_generador.md](evidencia/evidencia_generador.md).
+
 **Panel de crecimiento en Grafana:** el exportador publica `bankdoit_nodo_tamano_bytes`, que es el tamaño de cada instancia, y `bankdoit_tabla_bytes` / `bankdoit_tabla_filas`, que son el tamaño y las filas por tabla (`monitoreo/queries.yaml`). El tablero agrega tres paneles: *Crecimiento del almacenamiento por instancia*, *Tamaño por tabla en los primarios* y *Filas por tabla en los primarios*. Al cargar se ve el salto en las cuatro instancias, y cada réplica crece igual que su primario. Resultado en [evidencia/evidencia_carga_sintetica.md](evidencia/evidencia_carga_sintetica.md).
 
 ## Consideraciones y pendientes
