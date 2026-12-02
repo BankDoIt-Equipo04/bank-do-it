@@ -28,6 +28,26 @@ def test_hsts_solo_con_https():
     assert "Strict-Transport-Security" not in client.get("/health").headers
 
 
+def preflight(origen, metodo="POST"):
+    return client.options("/auth/login", headers={
+        "Origin": origen, "Access-Control-Request-Method": metodo,
+        "Access-Control-Request-Headers": "content-type,authorization"})
+
+
+def test_cors_permite_la_web_publicada():
+    # #105: la versión web de GitHub Pages puede llamar a la API.
+    response = preflight("https://bankdoit-equipo04.github.io")
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://bankdoit-equipo04.github.io"
+
+
+def test_cors_rechaza_otros_origenes():
+    for origen in ("https://otro-sitio.example", "https://bankdoit-equipo04.github.io.evil.example",
+                   "http://bankdoit-equipo04.github.io"):
+        response = preflight(origen)
+        assert "access-control-allow-origin" not in response.headers, origen
+
+
 def test_cors_sigue_permitiendo_la_app_web():
     response = client.options("/health", headers={"Origin": "http://localhost:5173",
                                                   "Access-Control-Request-Method": "GET"})

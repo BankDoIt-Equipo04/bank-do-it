@@ -135,8 +135,8 @@ Con HTTPS, la API agrega la cabecera **HSTS** para que el navegador no vuelva a 
 
 | Quién | Qué |
 | --- | --- |
-| Osvaldo | Certificado y servicio HTTPS: `compose.https.yaml`, `certs/api.crt`, HSTS y las pruebas (`probar_https.ps1`) |
-| Luis | Activar HTTPS y Funnel en Tailscale (opción A). **Agregar a CORS los orígenes HTTPS de la web** (hoy `main.py` solo permite `http://localhost` y `http://127.0.0.1`) |
+| Osvaldo | Certificado y servicio HTTPS: `compose.https.yaml`, `certs/api.crt`, HSTS, las pruebas (`probar_https.ps1`) y **CORS**: la API acepta `https://bankdoit-equipo04.github.io` (GitHub Pages) y `localhost` para desarrollo; otros orígenes con `BANKDOIT_CORS_ORIGENES` |
+| Luis | Activar HTTPS y Funnel en Tailscale (opción A) y volver a construir la API cuando cambie el código (`docker compose up -d --build`) |
 | Raúl | Compilar la app con la dirección HTTPS: `flutter build apk --dart-define=API_URL=https://<equipo>.taile8f005.ts.net` (igual para `windows` y `web`) |
 
 **Corrección de la CA:** Python 3.13 rechazaba los certificados porque la CA no tenía la extensión `keyUsage`. `generar_certificados.ps1` ahora la reemite con **la misma llave**, así que los certificados de los nodos siguen siendo válidos y no hay que redesplegar nada. En el despliegue real basta con correrlo una vez donde está `ca.key` y repartir el nuevo `ca.crt`.
