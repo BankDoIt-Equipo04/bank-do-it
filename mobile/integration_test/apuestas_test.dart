@@ -43,7 +43,7 @@ void main() {
     await tocar('Registrar cuenta');
     await tocar('Ya guardé el código');
     await completar('Contraseña', clave);
-    await tocar('Entrar');
+    await tocar('Iniciar sesión');
     expect(find.text(r'$1000'), findsOneWidget);
     for (final (monto, resultado, saldo) in [
       ('100', 'ganada', '1100'),
@@ -106,7 +106,7 @@ void main() {
     await tocar('Registrar cuenta');
     await tocar('Ya guardé el código');
     await completar('Contraseña', 'incorrecta');
-    await tocar('Entrar');
+    await tocar('Iniciar sesión');
     expect(find.text('Alias o contraseña incorrectos.'), findsOneWidget);
     await completar('Contraseña', clave);
     expect(
@@ -122,14 +122,14 @@ void main() {
       isTrue,
       reason: 'El campo conserva la contraseña corregida',
     );
-    await tocar('Entrar');
+    await tocar('Iniciar sesión');
     expect(find.text(r'$75'), findsOneWidget);
     expect(find.text('Ganadas (0)'), findsOneWidget);
     expect(find.textContaining('Pendiente de A'), findsNothing);
     await salir(aliasB);
     await completar('Alias', alias);
     await completar('Contraseña', clave);
-    await tocar('Entrar');
+    await tocar('Iniciar sesión');
     expect(find.text(r'$1000'), findsOneWidget);
     expect(find.text('Ganadas (1)'), findsOneWidget);
     expect(find.textContaining('Pendiente de A'), findsOneWidget);
