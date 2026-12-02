@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_apuestas.dart';
+import 'recuperacion.dart';
 import 'main.dart' show Marca;
 
 class Acceso extends StatefulWidget {
@@ -46,11 +47,14 @@ class _AccesoState extends State<Acceso> {
     final nombre = alias.text.trim();
     try {
       if (registro) {
-        await widget.api.crearCuenta(
+        final tarjeta = await widget.api.crearCuenta(
           nombre,
           clave.text,
           decimal(centavos(saldo.text)!),
         );
+        if (!mounted) return;
+        setState(() => ocupado = false);
+        if (tarjeta['codigo'] is String) await mostrarCodigo(context, tarjeta);
         if (mounted) {
           cambiar(false, 'Cuenta creada. Inicia sesión con tu contraseña.');
           alias.text = nombre;
@@ -133,6 +137,27 @@ class _AccesoState extends State<Acceso> {
                           : null,
                     ),
                   ],
+                  if (!registro)
+                    TextButton(
+                      onPressed: ocupado
+                          ? null
+                          : () async {
+                              final nombre = await Navigator.push<String>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => Recuperacion(api: widget.api),
+                                ),
+                              );
+                              if (mounted && nombre != null) {
+                                cambiar(
+                                  false,
+                                  'Contraseña actualizada. Inicia sesión.',
+                                );
+                                alias.text = nombre;
+                              }
+                            },
+                      child: const Text('Olvidé mi usuario o contraseña'),
+                    ),
                   if (ocupado) const LinearProgressIndicator(),
                   if (mensaje != null)
                     Padding(

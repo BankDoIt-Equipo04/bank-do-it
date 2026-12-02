@@ -38,3 +38,10 @@ En Estadísticas, «Mis resultados» muestra la evolución diaria del bankroll y
 «Globales» muestra los conteos por deporte y partido del último corte de MongoDB. La hora se presenta en la zona local del dispositivo. Si todavía no hay un corte, la pantalla indica «Sin datos». Si el servicio falla, ofrece reintentar.
 
 Para repetir la prueba de Windows, inicia MongoDB de pruebas con `docker compose -f analytics/compose.yaml up -d` desde la raíz. Instala las dependencias de `analytics/requirements.txt` y ejecuta `python analytics/procesar.py` para publicar un corte. Inicia la API temporal con `python -m tests.servidor_flutter` desde `backend`. Desde `mobile`, ejecuta `flutter test -d windows integration_test/estadisticas_test.dart --dart-define=API_URL=http://127.0.0.1:18810`. El recorrido crea una cuenta temporal, resuelve una apuesta ganada y consulta ambos reportes.
+
+
+### Recuperación de cuenta
+
+Al registrarte, guarda el código de recuperación en un lugar privado. Si olvidas tu alias o tu contraseña, abre **Olvidé mi usuario o contraseña**, ingresa el código y elige una contraseña nueva. La app muestra tu alias y un código de reemplazo. Tus apuestas y saldo siguen asociados al mismo usuario. Si ya tienes sesión, el botón con la llave permite generar un código con tu contraseña actual.
+
+Para actualizar una instalación existente, ejecuta `python -m app.datos_demo` desde `backend` si usas SQLite. Con PostgreSQL aplica `database/distribuido/init/21_directorio_cuentas.sql` en el primario impar con el propietario del esquema. Actualiza la API y Flutter juntos.

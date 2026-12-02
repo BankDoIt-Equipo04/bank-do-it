@@ -77,3 +77,51 @@ def test_credenciales_y_caducidad(api):
         assert len(sal) == 16 and len(clave) == 32
         db.execute("UPDATE sesion SET vence = 0")
     assert cliente.get(usuario + "/bankroll", headers=headers).status_code == 401
+
+
+def test_recuperacion_conserva_historial_y_revoca_acceso(api):
+    cliente, ruta = api
+    credenciales = {"alias": "RaulDemo", "password": "Solo-para-prueba"}
+    registro = cliente.post("/auth/registro", json={**credenciales, "saldo_inicial": 50})
+    codigo = registro.json()["codigo"]
+    uid = registro.json()["usuario_id"]
+    assert registro.headers["cache-control"] == "no-store"
+    with closing(sqlite3.connect(ruta)) as db:
+        assert len(db.execute("SELECT huella FROM recuperacion WHERE usuario_id=?", (uid,)).fetchone()[0]) == 32
+    login = cliente.post("/auth/login", json=credenciales).json()
+    headers = {"Authorization": "Bearer " + login["access_token"], "Idempotency-Key": "original"}
+    base = f"/usuarios/{uid}"
+    apuesta = {"partido_id": 101, "seleccion": "Local", "monto": 5, "cuota": 2}
+    assert cliente.post(base + "/apuestas", json=apuesta, headers=headers).status_code == 201
+    historial = cliente.get(base + "/historial", headers=headers).json()
+    cambio = {"codigo": codigo.lower().replace("-", ""), "password": "Nueva-para-prueba"}
+    res = cliente.post("/auth/recuperar", json=cambio)
+    assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
+    assert res.json()["alias"] == credenciales["alias"] and res.json()["codigo"] != codigo
+    assert cliente.post("/auth/recuperar", json=cambio).status_code == 400
+    assert cliente.get(base + "/historial", headers=headers).status_code == 401
+    assert cliente.post("/auth/login", json=credenciales).status_code == 401
+    login = cliente.post("/auth/login", json={**credenciales, "password": cambio["password"]}).json()
+    assert login["usuario_id"] == uid
+    assert cliente.get(base + "/historial", headers={"Authorization": "Bearer " + login["access_token"]}).json() == historial
+
+
+def test_cuenta_anterior_genera_y_renueva_codigo(api):
+    cliente, ruta = api
+    _, headers = crear(cliente, "antigua", 100)
+    with closing(sqlite3.connect(ruta)) as db, db:
+        db.execute("DELETE FROM recuperacion")
+    clave = {"password": "Solo-para-prueba"}
+    inicial = cliente.post("/auth/codigo", headers=headers, json=clave).json()["codigo"]
+    assert cliente.post("/auth/codigo", headers=headers, json={"password": "incorrecta"}).status_code == 400
+    actual = cliente.post("/auth/codigo", headers=headers, json=clave).json()["codigo"]
+    assert inicial != actual
+    assert cliente.post("/auth/recuperar", json={**clave, "codigo": inicial}).status_code == 400
+    assert cliente.post("/auth/recuperar", json={**clave, "codigo": actual}).status_code == 200
+
+
+def test_limite_de_recuperacion(api):
+    cliente, _ = api
+    for i in range(11):
+        res = cliente.post("/auth/recuperar", json={"codigo": "incorrecto", "password": "Clave-de-prueba"})
+        assert res.status_code == (400 if i < 10 else 429)

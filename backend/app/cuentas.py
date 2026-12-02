@@ -6,7 +6,7 @@ import time
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr, StringConstraints
 
@@ -29,6 +29,38 @@ class Registro(Credenciales):
     saldo_inicial: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
 
 
+class Recuperar(BaseModel):
+    codigo: SecretStr = Field(min_length=1, max_length=128)
+    password: SecretStr = Field(min_length=8, max_length=128)
+
+
+class ConfirmarClave(BaseModel):
+    password: SecretStr = Field(min_length=1, max_length=128)
+
+
+def nuevo_codigo():
+    texto = secrets.token_hex(16).upper()
+    return "-".join(texto[i:i + 4] for i in range(0, len(texto), 4))
+
+
+def huella_codigo(codigo):
+    return huella(codigo.strip().replace("-", "").replace(" ", "").upper())
+
+
+def tarjeta(response, alias, codigo):
+    response.headers["Cache-Control"] = "no-store"
+    return {"alias": alias, "codigo": codigo}
+
+
+def origen_intento(request):
+    return huella(request.client.host if request.client else "local")
+
+
+def limitar(intentos):
+    if intentos > 10:
+        raise HTTPException(429, "Demasiados intentos. Espera diez minutos.")
+
+
 def derivar(password, sal):
     return hashlib.pbkdf2_hmac("sha256", password.get_secret_value().encode(), sal, 600_000)
 
@@ -38,7 +70,8 @@ def huella(token):
 
 
 @router.post("/registro", status_code=201)
-def registrar(datos: Registro, ruta: Ruta):
+def registrar(datos: Registro, ruta: Ruta, response: Response):
+    codigo = nuevo_codigo()
     sal = secrets.token_bytes(16)
     clave = derivar(datos.password, sal)
     with transaccion(ruta, escritura=True) as db:
@@ -48,7 +81,8 @@ def registrar(datos: Registro, ruta: Ruta):
                                 (int(datos.saldo_inicial * 100),)).lastrowid
         db.execute("INSERT INTO cuenta (usuario_id, alias, sal, clave_derivada) VALUES (?, ?, ?, ?)",
                    (usuario_id, datos.alias, sal, clave))
-    return {"usuario_id": usuario_id, "alias": datos.alias}
+        db.execute("INSERT INTO recuperacion VALUES (?, ?)", (usuario_id, huella_codigo(codigo)))
+    return {"usuario_id": usuario_id, **tarjeta(response, datos.alias, codigo)}
 
 
 @router.post("/login")
@@ -62,6 +96,9 @@ def iniciar(datos: Credenciales, ruta: Ruta, response: Response):
     ahora = int(time.time())
     token = secrets.token_urlsafe(32)
     with transaccion(ruta, escritura=True) as db:
+        vigente = db.execute("SELECT sal FROM cuenta WHERE usuario_id=?", (cuenta["usuario_id"],)).fetchone()
+        if vigente["sal"] != cuenta["sal"]:
+            raise HTTPException(401, "Alias o contraseña incorrectos.")
         db.execute("DELETE FROM sesion WHERE vence <= ?", (ahora,))
         db.execute("INSERT INTO sesion (huella, usuario_id, vence) VALUES (?, ?, ?)",
                    (huella(token), cuenta["usuario_id"], ahora + DURACION_SEGUNDOS))
@@ -93,3 +130,45 @@ def cerrar(ruta: Ruta, sesion: Sesion):
     with transaccion(ruta, escritura=True) as db:
         db.execute("DELETE FROM sesion WHERE huella = ?", (sesion["huella"],))
     return Response(status_code=204)
+
+def limitar_sqlite(request, ruta):
+    ventana = int(time.time()) // 600
+    origen = origen_intento(request)
+    with transaccion(ruta, escritura=True) as db:
+        db.execute("DELETE FROM limite_recuperacion WHERE ventana <> ?", (ventana,))
+        db.execute("""INSERT INTO limite_recuperacion VALUES (?, ?, 1)
+                      ON CONFLICT(origen) DO UPDATE SET intentos=intentos+1""", (origen, ventana))
+        intentos = db.execute("SELECT intentos FROM limite_recuperacion WHERE origen=?", (origen,)).fetchone()[0]
+    limitar(intentos)
+
+
+@router.post("/recuperar")
+def recuperar(datos: Recuperar, request: Request, response: Response, ruta: Ruta):
+    limitar_sqlite(request, ruta)
+    anterior = huella_codigo(datos.codigo.get_secret_value())
+    codigo = nuevo_codigo()
+    with transaccion(ruta, escritura=True) as db:
+        cuenta = db.execute("""SELECT usuario_id, alias FROM recuperacion JOIN cuenta USING(usuario_id)
+                               WHERE huella=?""", (anterior,)).fetchone()
+        if not cuenta:
+            raise HTTPException(400, "Código de recuperación inválido o ya utilizado.")
+        uid = cuenta["usuario_id"]
+        sal = secrets.token_bytes(16)
+        db.execute("UPDATE cuenta SET sal=?, clave_derivada=? WHERE usuario_id=?", (sal, derivar(datos.password, sal), uid))
+        db.execute("UPDATE recuperacion SET huella=? WHERE usuario_id=?", (huella_codigo(codigo), uid))
+        db.execute("DELETE FROM sesion WHERE usuario_id=?", (uid,))
+    return tarjeta(response, cuenta["alias"], codigo)
+
+
+@router.post("/codigo")
+def renovar_codigo(datos: ConfirmarClave, request: Request, response: Response, ruta: Ruta, sesion: Sesion):
+    limitar_sqlite(request, ruta)
+    uid = sesion["usuario_id"]
+    with transaccion(ruta, escritura=True) as db:
+        cuenta = db.execute("SELECT * FROM cuenta WHERE usuario_id=?", (uid,)).fetchone()
+        if not secrets.compare_digest(derivar(datos.password, cuenta["sal"]), cuenta["clave_derivada"]):
+            raise HTTPException(400, "La contraseña actual es incorrecta.")
+        codigo = nuevo_codigo()
+        db.execute("""INSERT INTO recuperacion VALUES (?, ?) ON CONFLICT(usuario_id)
+                      DO UPDATE SET huella=excluded.huella""", (uid, huella_codigo(codigo)))
+    return tarjeta(response, cuenta["alias"], codigo)

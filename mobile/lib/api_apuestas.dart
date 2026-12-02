@@ -90,13 +90,19 @@ class ApiApuestas {
     'Authorization': 'Bearer ${sesion!.token}',
   };
 
-  Future<void> crearCuenta(String alias, String password, String saldo) async {
-    await _enviar(
+  Future<Json> crearCuenta(String alias, String password, String saldo) async {
+    return _enviar(
       'POST',
       'auth/registro',
       datos: {'alias': alias, 'password': password, 'saldo_inicial': saldo},
     );
   }
+
+  Future<Json> recuperarCuenta(String codigo, String password) =>
+      _enviar('POST', 'auth/recuperar', datos: {'codigo': codigo, 'password': password});
+
+  Future<Json> renovarCodigo(String password) =>
+      _enviar('POST', 'auth/codigo', datos: {'alias': sesion!.alias, 'password': password});
 
   Future<ApiApuestas> ingresar(String alias, String password) async {
     final j = await _enviar(
@@ -166,6 +172,9 @@ class ApiApuestas {
           .send(req)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 15));
+      if (res.statusCode == 429 && (ruta == 'auth/codigo' || ruta == 'auth/recuperar')) {
+        throw FalloApi('Demasiados intentos. Espera diez minutos.');
+      }
       if (res.statusCode >= 500 ||
           res.statusCode == 408 ||
           res.statusCode == 429) {

@@ -56,6 +56,13 @@ def preparar(ruta: Path) -> None:
                 sal BLOB NOT NULL,
                 clave_derivada BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS recuperacion (
+                usuario_id INTEGER PRIMARY KEY REFERENCES cuenta(usuario_id),
+                huella BLOB NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS limite_recuperacion (
+                origen BLOB PRIMARY KEY, ventana INTEGER NOT NULL, intentos INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS sesion (
                 huella BLOB PRIMARY KEY NOT NULL,
                 usuario_id INTEGER NOT NULL REFERENCES cuenta(usuario_id),
