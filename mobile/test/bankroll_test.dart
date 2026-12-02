@@ -103,10 +103,10 @@ void main() {
       expect(find.text(r'$120'), findsOneWidget);
       expect(find.text('Retiro simulado'), findsOneWidget);
       await registrar('Límite semanal', '250');
-      expect(find.text(r'$0 de $250'), findsOneWidget);
+      expect(find.text(r'$0 / $250'), findsOneWidget);
       await tocar('Apuestas');
       expect(find.text(r'$120'), findsOneWidget);
-      expect(find.text(r'$0 de $250'), findsOneWidget);
+      expect(find.text(r'$0 / $250'), findsOneWidget);
     },
   );
 }

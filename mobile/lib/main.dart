@@ -41,7 +41,7 @@ class _AppState extends State<BankDoItApp> {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.grey,
-          primary: const Color(0xff303030),
+          primary: const Color(0xff006b79),
           surface: Colors.white,
         ),
         scaffoldBackgroundColor: Colors.white,
@@ -272,12 +272,13 @@ class _PrincipalState extends State<Principal> {
         : null;
     final superior = kIsWeb || movil;
     return Scaffold(
+      backgroundColor: const Color(0xfff5f7f8),
       appBar: superior
           ? AppBar(
               backgroundColor: Colors.white,
               actions: [?administracion, codigo, botonSalir],
               surfaceTintColor: Colors.transparent,
-              title: kIsWeb
+              title: kIsWeb && !movil
                   ? SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(

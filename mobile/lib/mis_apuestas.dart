@@ -17,77 +17,134 @@ class Resumen extends StatelessWidget {
   final Historial historial;
   @override
   Widget build(BuildContext context) {
-    final cifras = Row(
-      children: [
-        Expanded(
-          child: _Importe('Saldo disponible', dinero(historial.disponible)),
-        ),
-        Expanded(child: _Importe('En juego', dinero(historial.enJuego))),
-      ],
-    );
     final limite = historial.limite;
-    final presupuesto = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Presupuesto semanal',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        Text(
-          limite == null
-              ? 'Sin límite semanal'
-              : '${dinero(decimal(historial.usado))} de ${dinero(decimal(limite))}',
-        ),
-        SizedBox(height: 6),
-        if (limite != null && limite > 0)
-          LinearProgressIndicator(
-            value: (historial.usado / limite).clamp(0, 1),
-            color: Colors.grey,
-            backgroundColor: Color(0xffdddddd),
+    final porcentaje = limite != null && limite > 0
+        ? historial.usado / limite
+        : 0.0;
+    final activas = historial.apuestas
+        .where((a) => a['estado'] == 'pendiente')
+        .length;
+    Widget tarjeta(String nombre, Widget contenido, {bool destacado = false}) =>
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: destacado ? const Color(0xff006b79) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: destacado
+                  ? const Color(0xff006b79)
+                  : const Color(0xffe0e6e8),
+            ),
           ),
-      ],
-    );
-    Widget panel(Widget child) => Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xfff1f1f1),
-        borderRadius: BorderRadius.circular(6),
+          child: DefaultTextStyle(
+            style: TextStyle(
+              color: destacado ? Colors.white : const Color(0xff171b1d),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  nombre,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: destacado
+                        ? const Color(0xffd5e9ed)
+                        : const Color(0xff66757a),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                contenido,
+              ],
+            ),
+          ),
+        );
+    final saldo = tarjeta(
+      'Saldo disponible',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            dinero(historial.disponible),
+            style: titulo.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 14),
+          const Text('MXN · Saldo actual', style: TextStyle(fontSize: 11)),
+        ],
       ),
-      child: child,
+      destacado: true,
+    );
+    final juego = tarjeta(
+      'En juego',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(dinero(historial.enJuego), style: titulo),
+          const SizedBox(height: 14),
+          Text(
+            '$activas activas',
+            style: const TextStyle(fontSize: 11, color: Color(0xff758186)),
+          ),
+        ],
+      ),
+    );
+    final presupuesto = tarjeta(
+      'Presupuesto semanal',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            limite == null
+                ? 'Sin límite semanal'
+                : '${dinero(decimal(historial.usado))} / ${dinero(decimal(limite))}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          if (limite != null && limite > 0) ...[
+            LinearProgressIndicator(
+              value: porcentaje.clamp(0, 1),
+              minHeight: 7,
+              borderRadius: BorderRadius.circular(4),
+              color: const Color(0xff006b79),
+              backgroundColor: const Color(0xffe5ebed),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${(porcentaje * 100).round()}% utilizado',
+              style: const TextStyle(fontSize: 11),
+            ),
+          ],
+        ],
+      ),
     );
     return LayoutBuilder(
-      builder: (_, size) => size.maxWidth < 520
+      builder: (_, size) => size.maxWidth < 600
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                panel(cifras),
-                const SizedBox(height: 16),
-                presupuesto,
+                saldo,
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 2, child: juego),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 3, child: presupuesto),
+                  ],
+                ),
               ],
             )
-          : panel(
-              Row(
-                children: [
-                  Expanded(flex: 2, child: cifras),
-                  Expanded(child: presupuesto),
-                ],
-              ),
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: saldo),
+                const SizedBox(width: 16),
+                Expanded(child: juego),
+                const SizedBox(width: 16),
+                Expanded(child: presupuesto),
+              ],
             ),
     );
   }
-}
-
-class _Importe extends StatelessWidget {
-  const _Importe(this.nombre, this.valor);
-  final String nombre, valor;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(nombre),
-      Text(valor, style: titulo),
-    ],
-  );
 }
 
 class MisApuestas extends StatefulWidget {
@@ -130,6 +187,11 @@ class _MisApuestasState extends State<MisApuestas> {
       (a) => a['estado'] == filtros[seleccion].key,
     );
     final registrar = FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: const Color(0xff006b79),
+        minimumSize: const Size(0, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
       onPressed: () async {
         if (!local.saldoPorActualizar && centavos(h.disponible) == 0) {
           final ir = await showDialog<bool>(
@@ -184,8 +246,13 @@ class _MisApuestasState extends State<MisApuestas> {
                       if (!botonAlPie) registrar,
                     ],
                   ),
+                  const Text(
+                    'Consulta y administra tu historial de apuestas.',
+                    style: TextStyle(color: Color(0xff758186)),
+                  ),
                   const SizedBox(height: 20),
                   Resumen(historial: h),
+                  const SizedBox(height: 12),
                   if (fecha != null)
                     Text(
                       'Última sincronización del saldo: ${formato.formatShortDate(fecha)} ${formato.formatTimeOfDay(TimeOfDay.fromDateTime(fecha))}',
@@ -234,31 +301,130 @@ class _MisApuestasState extends State<MisApuestas> {
                             ),
                     ),
                   const SizedBox(height: 20),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
+                  if (botonAlPie) ...[registrar, const SizedBox(height: 24)],
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xffe0e6e8)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final (i, filtro) in filtros.indexed)
-                          Semantics(
-                            selected: seleccion == i,
-                            child: TextButton(
-                              onPressed: () => setState(() => seleccion = i),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      width: 2,
-                                      color: seleccion == i
-                                          ? Colors.black
-                                          : Colors.transparent,
+                        const Text(
+                          'Historial de apuestas',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final (i, filtro) in filtros.indexed)
+                                Semantics(
+                                  selected: seleccion == i,
+                                  child: TextButton(
+                                    onPressed: () =>
+                                        setState(() => seleccion = i),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: seleccion == i
+                                            ? const Color(0xffe7f1f3)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '${filtro.value} (${h.apuestas.where((a) => a["estado"] == filtro.key).length})',
+                                      ),
                                     ),
                                   ),
                                 ),
-                                child: Text(
-                                  '${filtro.value} (${h.apuestas.where((a) => a["estado"] == filtro.key).length})',
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        const SizedBox(height: 16),
+                        if (visibles.isEmpty) ...[
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Icon(
+                              Icons.receipt_long_outlined,
+                              size: 36,
+                              color: Color(0xff006b79),
+                            ),
+                          ),
+                          Text(
+                            seleccion == 0
+                                ? 'Sin apuestas en curso.'
+                                : 'Sin apuestas ${filtros[seleccion].value.toLowerCase()}.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (widget.movil)
+                          for (final a in visibles)
+                            Card.outlined(
+                              child: ListTile(
+                                onTap: () => detalle(a),
+                                title: Text(
+                                  h.encuentro(a),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Selección: ${a["seleccion"]} · Monto: ${dinero(a["monto"])} · Cuota: ${a["cuota"]}',
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                              ),
+                            )
+                        else
+                          LayoutBuilder(
+                            builder: (_, area) => SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minWidth: area.maxWidth,
+                                ),
+                                child: DataTable(
+                                  columnSpacing: 18,
+                                  horizontalMargin: 12,
+                                  headingRowColor: const WidgetStatePropertyAll(
+                                    Color(0xffeeeeee),
+                                  ),
+                                  columns: [
+                                    for (final col in [
+                                      'Partido',
+                                      'Selección',
+                                      'Monto',
+                                      'Cuota',
+                                      '',
+                                    ])
+                                      DataColumn(label: Text(col)),
+                                  ],
+                                  rows: [
+                                    for (final a in visibles)
+                                      DataRow(
+                                        cells: [
+                                          DataCell(Text(h.encuentro(a))),
+                                          DataCell(Text(a['seleccion'])),
+                                          DataCell(Text(dinero(a['monto']))),
+                                          DataCell(Text(a['cuota'])),
+                                          DataCell(
+                                            TextButton(
+                                              onPressed: () => detalle(a),
+                                              child: const Text('Ver detalle'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -266,77 +432,9 @@ class _MisApuestasState extends State<MisApuestas> {
                       ],
                     ),
                   ),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
-                  if (visibles.isEmpty)
-                    Text(
-                      seleccion == 0
-                          ? 'Sin apuestas en curso.'
-                          : 'Sin apuestas ${filtros[seleccion].value.toLowerCase()}.',
-                    )
-                  else if (widget.movil)
-                    for (final a in visibles)
-                      Card.outlined(
-                        child: ListTile(
-                          onTap: () => detalle(a),
-                          title: Text(
-                            h.encuentro(a),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: Text(
-                            'Selección: ${a["seleccion"]} · Monto: ${dinero(a["monto"])} · Cuota: ${a["cuota"]}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                        ),
-                      )
-                  else
-                    LayoutBuilder(
-                      builder: (_, area) => SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minWidth: area.maxWidth),
-                          child: DataTable(
-                            columnSpacing: 18,
-                            horizontalMargin: 12,
-                            headingRowColor: const WidgetStatePropertyAll(
-                              Color(0xffeeeeee),
-                            ),
-                            columns: [
-                              for (final col in [
-                                'Partido',
-                                'Selección',
-                                'Monto',
-                                'Cuota',
-                                '',
-                              ])
-                                DataColumn(label: Text(col)),
-                            ],
-                            rows: [
-                              for (final a in visibles)
-                                DataRow(
-                                  cells: [
-                                    DataCell(Text(h.encuentro(a))),
-                                    DataCell(Text(a['seleccion'])),
-                                    DataCell(Text(dinero(a['monto']))),
-                                    DataCell(Text(a['cuota'])),
-                                    DataCell(
-                                      TextButton(
-                                        onPressed: () => detalle(a),
-                                        child: const Text('Ver detalle'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
-            if (botonAlPie)
-              Padding(padding: const EdgeInsets.all(16), child: registrar),
           ],
         );
       },
