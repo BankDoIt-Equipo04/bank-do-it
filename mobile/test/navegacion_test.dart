@@ -11,7 +11,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void comprobarHistorial() {
+Future<void> comprobarHistorial(WidgetTester tester) async {
+  final lista = tester.widget<ListView>(find.byType(ListView).first);
+  final estado = tester.state<ScrollableState>(find.descendant(of: find.byWidget(lista), matching: find.byType(Scrollable)).first);
+  estado.position.jumpTo(0);
+  await tester.pumpAndSettle();
   expect(find.text('Mis apuestas'), findsOneWidget);
   expect(find.text('Dallas vs. Filadelfia'), findsOneWidget);
   final seleccionada = find.byWidgetPredicate(
@@ -99,17 +103,25 @@ void main() {
           !kIsWeb && !movil ? findsOneWidget : findsNothing,
         );
         expect(find.byType(DataTable), movil ? findsNothing : findsOneWidget);
+        await Scrollable.ensureVisible(tester.element(find.text('Ganadas (0)')), alignment: 0.5);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Ganadas (0)'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('+ Registrar apuesta'));
         await tester.tap(find.text('+ Registrar apuesta'));
         await tester.pumpAndSettle();
         expect(find.text('Registrar apuesta'), findsOneWidget);
+        await tester.ensureVisible(find.text('Cancelar'));
         await tester.tap(find.text('Cancelar'));
         await tester.pumpAndSettle();
         expect(find.text('Sin apuestas ganadas.'), findsOneWidget);
+        await Scrollable.ensureVisible(tester.element(find.text('En curso (1)')), alignment: 0.5);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('En curso (1)'));
         await tester.pumpAndSettle();
-        comprobarHistorial();
+        await comprobarHistorial(tester);
+        await Scrollable.ensureVisible(tester.element(find.text(movil ? 'Dallas vs. Filadelfia' : 'Ver detalle')), alignment: 0.5);
+        await tester.pumpAndSettle();
         await tester.tap(
           find.text(movil ? 'Dallas vs. Filadelfia' : 'Ver detalle'),
         );
@@ -117,7 +129,7 @@ void main() {
         expect(find.text('Detalle de apuesta'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        comprobarHistorial();
+        await comprobarHistorial(tester);
         await tester.tap(find.text('Bankroll').first);
         await tester.pumpAndSettle();
         expect(find.text('Mis apuestas'), findsNothing);

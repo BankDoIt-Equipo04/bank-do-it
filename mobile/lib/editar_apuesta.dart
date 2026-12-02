@@ -119,123 +119,284 @@ class _RegistroState extends State<Registro> {
     final partidos = widget.historial.partidos
         .where((p) => p.nombre.toLowerCase().contains(busqueda.toLowerCase()))
         .toList();
+    final amplio = MediaQuery.sizeOf(context).width >= 850;
+    Widget panel(String titulo, List<Widget> children) => Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xffe0e6e8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            titulo,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 20),
+          ...children,
+        ],
+      ),
+    );
+    final evento = panel('Información del evento', [
+      TextFormField(
+        enabled: editable,
+        decoration: const InputDecoration(
+          labelText: 'Buscar equipo',
+          prefixIcon: Icon(Icons.search),
+          hintText: 'Escribe el nombre de un equipo',
+        ),
+        onChanged: (v) => setState(() {
+          busqueda = v.trim();
+          if (elegido != null &&
+              !elegido!.nombre.toLowerCase().contains(busqueda.toLowerCase())) {
+            elegido = null;
+          }
+        }),
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<Partido>(
+        key: ValueKey(elegido?.id),
+        initialValue: elegido,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: 'Partido',
+          helperText: partidos.isEmpty
+              ? 'No hay partidos que coincidan.'
+              : elegido != null
+              ? elegido!.deporte
+              : 'Abre la lista para elegir entre ${partidos.length} partidos.',
+          helperMaxLines: 2,
+        ),
+        items: [
+          for (final p in partidos)
+            DropdownMenuItem(value: p, child: Text(p.nombre)),
+        ],
+        onChanged: editable ? (v) => setState(() => elegido = v) : null,
+        validator: (v) => v == null ? 'Elige un partido.' : null,
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        enabled: editable,
+        controller: seleccion,
+        onChanged: (_) => setState(() {}),
+        maxLength: 180,
+        decoration: const InputDecoration(
+          labelText: 'Selección',
+          hintText: 'Describe tu selección',
+        ),
+        validator: (v) =>
+            (v ?? '').trim().isEmpty ? 'Escribe tu selección.' : null,
+      ),
+    ]);
+    final financieros = panel('Detalles financieros', [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (campo, control) in [('Monto', monto), ('Cuota', cuota)])
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: TextFormField(
+                  enabled: editable,
+                  controller: control,
+                  onChanged: (_) => setState(() {}),
+                  autovalidateMode: campo == 'Monto'
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  decoration: InputDecoration(
+                    labelText: campo,
+                    hintText: '0.00',
+                    prefixText: campo == 'Monto' ? '\$ ' : null,
+                    errorMaxLines: 3,
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: (v) {
+                    final n = centavos(v ?? '');
+                    if (n == null) {
+                      return 'Usa un número con hasta dos decimales.';
+                    }
+                    if (campo == 'Monto' && n <= 0) {
+                      return 'El monto debe ser positivo.';
+                    }
+                    if (campo == 'Monto' &&
+                        !widget.borradores.saldoPorActualizar) {
+                      final saldo = widget.historial.disponible;
+                      final disponible = double.tryParse(saldo);
+                      if (disponible != null &&
+                          n > (disponible * 100).round()) {
+                        return 'Saldo insuficiente. Tienes ${dinero(saldo)} disponibles. Reduce el monto o agrega una aportación en Bankroll.';
+                      }
+                    }
+                    if (campo == 'Cuota' && (n <= 100 || n > 999999)) {
+                      return 'Usa una cuota mayor que 1 y de hasta 9999.99.';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
+    ]);
+    final acciones = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(error!, style: const TextStyle(color: Colors.red)),
+          ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xff006b79),
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          onPressed: enviando ? null : guardar,
+          child: Text(enviando ? 'Guardando…' : 'Guardar apuesta'),
+        ),
+        TextButton(
+          onPressed: enviando ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancelar'),
+        ),
+      ],
+    );
+    final presupuesto = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xffe7f1f3),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Control de presupuesto',
+            style: TextStyle(
+              color: Color(0xff006b79),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            widget.historial.limite == null
+                ? 'Sin límite semanal configurado.'
+                : '${dinero(decimal(widget.historial.usado))} de ${dinero(decimal(widget.historial.limite!))} utilizados esta semana.',
+          ),
+        ],
+      ),
+    );
+    final resumen = panel('Resumen de la apuesta', [
+      for (final dato in [
+        ('Partido', elegido?.nombre ?? 'Sin seleccionar'),
+        (
+          'Selección',
+          seleccion.text.trim().isEmpty ? '—' : seleccion.text.trim(),
+        ),
+        (
+          'Monto',
+          centavos(monto.text) == null
+              ? '—'
+              : dinero(decimal(centavos(monto.text)!)),
+        ),
+        ('Cuota decimal', cuota.text.isEmpty ? '—' : cuota.text),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(dato.$1, style: const TextStyle(color: Color(0xff758186))),
+              const SizedBox(width: 16),
+              Expanded(child: Text(dato.$2, textAlign: TextAlign.end)),
+            ],
+          ),
+        ),
+      const Text(
+        'Verifica los datos antes de guardar',
+        style: TextStyle(color: Color(0xff006b79)),
+      ),
+    ]);
     return PopScope<bool>(
       canPop: !enviando,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Registrar apuesta')),
+        backgroundColor: const Color(0xfff5f7f8),
+        appBar: AppBar(
+          title: const Text('Registrar apuesta'),
+          backgroundColor: Colors.white,
+        ),
+        bottomNavigationBar: amplio
+            ? null
+            : SafeArea(
+                child: Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: acciones,
+                ),
+              ),
         body: SafeArea(
-          child: Form(
-            key: form,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                TextFormField(
-                  enabled: editable,
-                  decoration: const InputDecoration(
-                    labelText: 'Buscar equipo',
-                    hintText: 'Escribe el nombre de un equipo',
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1150),
+                child: Form(
+                  key: form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Completa los datos para añadir una apuesta a tu historial.',
+                        style: TextStyle(color: Color(0xff758186)),
+                      ),
+                      const SizedBox(height: 20),
+                      if (amplio)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Column(
+                                children: [
+                                  evento,
+                                  const SizedBox(height: 16),
+                                  financieros,
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  resumen,
+                                  const SizedBox(height: 16),
+                                  presupuesto,
+                                  const SizedBox(height: 20),
+                                  acciones,
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        evento,
+                        const SizedBox(height: 16),
+                        financieros,
+                        const SizedBox(height: 16),
+                        presupuesto,
+                      ],
+                    ],
                   ),
-                  onChanged: (v) => setState(() {
-                    busqueda = v.trim();
-                    if (elegido != null &&
-                        !elegido!.nombre.toLowerCase().contains(
-                          busqueda.toLowerCase(),
-                        )) {
-                      elegido = null;
-                    }
-                  }),
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<Partido>(
-                  key: ValueKey(elegido?.id),
-                  initialValue: elegido,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'Partido',
-                    helperText: partidos.isEmpty
-                        ? 'No hay partidos que coincidan.'
-                        : elegido != null
-                        ? elegido!.deporte
-                        : 'Abre la lista para elegir entre ${partidos.length} partidos.',
-                    helperMaxLines: 2,
-                  ),
-                  items: [
-                    for (final p in partidos)
-                      DropdownMenuItem(value: p, child: Text(p.nombre)),
-                  ],
-                  onChanged: editable
-                      ? (v) => setState(() => elegido = v)
-                      : null,
-                  validator: (v) => v == null ? 'Elige un partido.' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  enabled: editable,
-                  controller: seleccion,
-                  maxLength: 180,
-                  decoration: const InputDecoration(labelText: 'Selección'),
-                  validator: (v) =>
-                      (v ?? '').trim().isEmpty ? 'Escribe tu selección.' : null,
-                ),
-                for (final (campo, control) in [
-                  ('Monto', monto),
-                  ('Cuota', cuota),
-                ]) ...[
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    enabled: editable,
-                    controller: control,
-                    autovalidateMode: campo == 'Monto'
-                        ? AutovalidateMode.onUserInteraction
-                        : AutovalidateMode.disabled,
-                    decoration: InputDecoration(
-                      labelText: campo,
-                      errorMaxLines: 3,
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    validator: (v) {
-                      final n = centavos(v ?? '');
-                      if (n == null) {
-                        return 'Usa un número con hasta dos decimales.';
-                      }
-                      if (campo == 'Monto' && n <= 0) {
-                        return 'El monto debe ser positivo.';
-                      }
-                      if (campo == 'Monto' &&
-                          !widget.borradores.saldoPorActualizar) {
-                        final saldo = widget.historial.disponible;
-                        final disponible = double.tryParse(saldo);
-                        if (disponible != null &&
-                            n > (disponible * 100).round()) {
-                          return 'Saldo insuficiente. Tienes ${dinero(saldo)} disponibles. Reduce el monto o agrega una aportación en Bankroll.';
-                        }
-                      }
-                      if (campo == 'Cuota' && (n <= 100 || n > 999999)) {
-                        return 'Usa una cuota mayor que 1 y de hasta 9999.99.';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(error!),
-                  ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: enviando ? null : guardar,
-                  child: Text('Guardar apuesta'),
-                ),
-                TextButton(
-                  onPressed: enviando
-                      ? null
-                      : () => Navigator.pop(context, false),
-                  child: const Text('Cancelar'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
