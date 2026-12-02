@@ -85,17 +85,19 @@ class Marca extends StatelessWidget {
   Widget build(BuildContext context) => const Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(
-        'B',
-        style: TextStyle(
-          fontSize: 29,
-          fontWeight: FontWeight.w900,
-          fontStyle: FontStyle.italic,
-          color: Color(0xff007985),
-        ),
+      Image(
+        image: AssetImage('assets/logo.png'),
+        width: 36,
+        height: 36,
+        semanticLabel: 'Logo de BANKDOIT',
       ),
       SizedBox(width: 5),
-      Text('BANKDOIT', style: TextStyle(fontWeight: FontWeight.bold)),
+      Image(
+        image: AssetImage('assets/bankdoit_nombre.png'),
+        width: 140,
+        fit: BoxFit.contain,
+        semanticLabel: 'BANKDOIT',
+      ),
     ],
   );
 }
@@ -238,8 +240,10 @@ class _PrincipalState extends State<Principal> {
     final codigo = IconButton(
       tooltip: 'Código de recuperación',
       icon: const Icon(Icons.key),
-      onPressed: () => Navigator.push<String>(context,
-        MaterialPageRoute(builder: (_) => Recuperacion(api: api))),
+      onPressed: () => Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => Recuperacion(api: api)),
+      ),
     );
     final botonSalir = cerrando
         ? const SizedBox.square(

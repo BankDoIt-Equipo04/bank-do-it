@@ -131,7 +131,10 @@ class _RegistroState extends State<Registro> {
               children: [
                 TextFormField(
                   enabled: editable,
-                  decoration: const InputDecoration(labelText: 'Buscar equipo'),
+                  decoration: const InputDecoration(
+                    labelText: 'Buscar equipo',
+                    hintText: 'Escribe el nombre de un equipo',
+                  ),
                   onChanged: (v) => setState(() {
                     busqueda = v.trim();
                     if (elegido != null &&
@@ -150,8 +153,11 @@ class _RegistroState extends State<Registro> {
                   decoration: InputDecoration(
                     labelText: 'Partido',
                     helperText: partidos.isEmpty
-                        ? 'Sin coincidencias'
-                        : elegido?.deporte,
+                        ? 'No hay partidos que coincidan.'
+                        : elegido != null
+                        ? elegido!.deporte
+                        : 'Abre la lista para elegir entre ${partidos.length} partidos.',
+                    helperMaxLines: 2,
                   ),
                   items: [
                     for (final p in partidos)
