@@ -16,8 +16,15 @@ app = FastAPI(
     description="Sistema de gestión de apuestas deportivas simuladas"
 )
 
+# CORS (#105): la versión web publicada en GitHub Pages y, para desarrollo,
+# cualquier puerto de localhost. Otros orígenes se agregan sin tocar el código
+# con BANKDOIT_CORS_ORIGENES (lista separada por comas).
+ORIGENES_WEB = [o.strip() for o in os.environ.get(
+    "BANKDOIT_CORS_ORIGENES", "https://bankdoit-equipo04.github.io").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=ORIGENES_WEB,
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:[0-9]+)?",
     allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Content-Type", "Idempotency-Key", "Authorization"],

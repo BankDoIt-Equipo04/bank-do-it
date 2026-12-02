@@ -11,6 +11,7 @@
 #   MONGODB_URI            MongoDB de análisis
 #   BANKDOIT_CA            ruta local de ca.crt (se monta en /certs/ca.crt)
 #   API_BIND, API_PUERTO   dónde se publica la API (127.0.0.1:8000)
+#   BANKDOIT_CORS_ORIGENES orígenes web permitidos (coma); por omisión GitHub Pages
 #
 #   docker compose up -d --build                      API
 #   docker compose run --rm analitica                 publica los conteos en MongoDB
@@ -26,6 +27,7 @@ x-comun: &comun
     BANKDOIT_PG_PAR_DSN: ${BANKDOIT_PG_PAR_DSN:-}
     BANKDOIT_PG_PASSWORD: ${BANKDOIT_PG_PASSWORD:?Define BANKDOIT_PG_PASSWORD en backend/.env}
     MONGODB_URI: ${MONGODB_URI:-mongodb://host.docker.internal:27017}
+    BANKDOIT_CORS_ORIGENES: ${BANKDOIT_CORS_ORIGENES:-https://bankdoit-equipo04.github.io}
   volumes:
     - ${BANKDOIT_CA:-../database/distribuido/certs/ca.crt}:/certs/ca.crt:ro
   # Endurecimiento del contenedor: sistema de archivos de solo lectura,
