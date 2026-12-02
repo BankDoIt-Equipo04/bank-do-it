@@ -49,7 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Validar el compose
-        run: BANKDOIT_PG_PASSWORD=ci docker compose -f compose.yaml -f compose.local.yaml config --quiet
+        run: |
+          BANKDOIT_PG_PASSWORD=ci docker compose -f compose.yaml -f compose.local.yaml config --quiet
+          BANKDOIT_PG_PASSWORD=ci docker compose -f compose.yaml -f compose.https.yaml config --quiet
       - name: Construir la imagen
         run: docker build -t bankdoit-api:ci .
       - name: Comprobar la imagen (usuario sin privilegios y módulos)

@@ -21,6 +21,13 @@ def test_cabeceras_de_seguridad():
         assert response.headers["Cross-Origin-Resource-Policy"] == "same-origin"
 
 
+def test_hsts_solo_con_https():
+    # HTTPS de la API (#105): el navegador recuerda usar solo HTTPS.
+    seguro = TestClient(app, base_url="https://testserver")
+    assert seguro.get("/health").headers["Strict-Transport-Security"] == "max-age=31536000"
+    assert "Strict-Transport-Security" not in client.get("/health").headers
+
+
 def test_cors_sigue_permitiendo_la_app_web():
     response = client.options("/health", headers={"Origin": "http://localhost:5173",
                                                   "Access-Control-Request-Method": "GET"})

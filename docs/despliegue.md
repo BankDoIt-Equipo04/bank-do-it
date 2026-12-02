@@ -90,3 +90,55 @@ docker compose -f compose.yaml -f compose.local.yaml run --rm analitica
 4. que el contenedor no corra como root, tenga el sistema de archivos de solo lectura y no tenga capacidades
 
 Resultado en [evidencia_despliegue.md](../database/distribuido/evidencia/evidencia_despliegue.md). La CI construye la imagen en cada cambio.
+
+## 6. HTTPS entre la app y la API (#105)
+
+Android, Windows y web deben llegar a la API por HTTPS con un certificado en el que confíen **sin instalar nada**. Hay dos formas. Las dos ya están probadas o preparadas en el repositorio.
+
+### Opción A (recomendada): certificado de Tailscale
+
+Tailscale entrega certificados de Let's Encrypt para el nombre de cada equipo (`<equipo>.taile8f005.ts.net`). Todos los navegadores, Android y Windows confían en ellos, y no hay que comprar un dominio ni abrir puertos del módem.
+
+1. **Luis** (administrador de la red de Tailscale) activa en la consola de Tailscale, en la página **DNS**:
+   - **MagicDNS**
+   - **HTTPS Certificates**
+2. **Para la web publicada** (accesible desde internet), Luis también permite **Funnel** en la política de acceso de la consola (**Access controls**):
+   ```json
+   "nodeAttrs": [{ "target": ["autogroup:member"], "attr": ["funnel"] }]
+   ```
+3. En el **equipo de servicios** se levanta la API normal (`docker compose up -d --build`, en `127.0.0.1:8000`) y Tailscale pone el HTTPS delante:
+   ```powershell
+   tailscale serve --bg 8000      # HTTPS solo para los equipos de la red de Tailscale
+   tailscale funnel --bg 8000     # HTTPS público, para la versión web publicada
+   tailscale serve status         # muestra la dirección https://<equipo>.taile8f005.ts.net
+   ```
+   Para apagarlo: `tailscale serve reset`.
+
+Con esta opción, el certificado y su renovación los maneja Tailscale.
+
+### Opción B: certificado propio (ensayos)
+
+`compose.https.yaml` hace que la API atienda **solo por HTTPS** (puerto 8443) con el certificado que se le indique:
+- **`certs/api.crt`:** lo genera `generar_certificados.ps1` con la CA del proyecto. Sirve para ensayos y para clientes que confían en `ca.crt`. Android y los navegadores no confían en esa CA a menos que se instale, por eso para la app se usa la opción A.
+- **Certificado público:** el que entrega `tailscale cert <equipo>.taile8f005.ts.net`, indicando sus archivos en `API_TLS_CRT` y `API_TLS_KEY`.
+
+```powershell
+cd backend
+docker compose -f compose.yaml -f compose.https.yaml up -d --build
+```
+
+Para un nombre o IP extra en el certificado de la API, antes de generarlo: `$env:API_SAN_EXTRA='DNS:servicios.bankdoit,IP:100.x.y.z'`.
+
+Con HTTPS, la API agrega la cabecera **HSTS** para que el navegador no vuelva a intentar HTTP.
+
+### Lo que hace cada quien
+
+| Quién | Qué |
+| --- | --- |
+| Osvaldo | Certificado y servicio HTTPS: `compose.https.yaml`, `certs/api.crt`, HSTS y las pruebas (`probar_https.ps1`) |
+| Luis | Activar HTTPS y Funnel en Tailscale (opción A). **Agregar a CORS los orígenes HTTPS de la web** (hoy `main.py` solo permite `http://localhost` y `http://127.0.0.1`) |
+| Raúl | Compilar la app con la dirección HTTPS: `flutter build apk --dart-define=API_URL=https://<equipo>.taile8f005.ts.net` (igual para `windows` y `web`) |
+
+**Corrección de la CA:** Python 3.13 rechazaba los certificados porque la CA no tenía la extensión `keyUsage`. `generar_certificados.ps1` ahora la reemite con **la misma llave**, así que los certificados de los nodos siguen siendo válidos y no hay que redesplegar nada. En el despliegue real basta con correrlo una vez donde está `ca.key` y repartir el nuevo `ca.crt`.
+
+Resultado en [evidencia_https.md](../database/distribuido/evidencia/evidencia_https.md).
