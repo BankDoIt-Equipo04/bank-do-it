@@ -46,6 +46,12 @@ El equipo utilizará ChatGPT y Claude como herramientas de apoyo. En la bitácor
 
 Cómo levantar cada parte con Docker Compose según el rol de cada equipo (nodos de PostgreSQL, API, análisis y monitoreo): [docs/despliegue.md](docs/despliegue.md).
 
+### Versión web
+
+La versión web se despliega en [BANKDOIT Web](https://bankdoit-equipo04.github.io/bank-do-it/) desde la rama `main`. Para habilitar la publicación, en el repositorio selecciona **Settings → Pages → Source → GitHub Actions**. El flujo **Publicar Flutter Web** compila y publica la app al integrar cambios en `mobile/`. Si Pages se habilita después de integrar el flujo, ejecútalo manualmente desde **Actions** sobre `main`.
+
+La app utiliza la API HTTPS del equipo. La API debe permitir el origen `https://bankdoit-equipo04.github.io` en CORS. Una vez desplegada, abre la web desde otro equipo, inicia sesión, registra una apuesta de prueba y comprueba que aparece en el historial.
+
 ## Estado del proyecto
 
 El proyecto se encuentra en la primera entrega, dedicada a la propuesta y al diseño inicial. Las instrucciones de instalación y ejecución se agregarán cuando esté disponible la primera versión funcional.
