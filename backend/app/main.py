@@ -33,6 +33,9 @@ async def cabeceras_seguridad(request, call_next):
     respuesta = await call_next(request)
     respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
     respuesta.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    # Con HTTPS (#105) el navegador recuerda usar solo HTTPS con la API.
+    if request.url.scheme == "https":
+        respuesta.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return respuesta
 
 

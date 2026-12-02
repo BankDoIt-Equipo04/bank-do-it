@@ -6,5 +6,5 @@
 $ErrorActionPreference = 'Continue'
 Set-Location $PSScriptRoot
 $certs = (Resolve-Path .\certs).Path
-docker run --rm -v "${certs}:/certs" -e NODO_A_SAN_EXTRA -e NODO_B_SAN_EXTRA postgres:16.4 bash /certs/generar.sh
+docker run --rm -v "${certs}:/certs" -e NODO_A_SAN_EXTRA -e NODO_B_SAN_EXTRA -e API_SAN_EXTRA postgres:16.4 bash /certs/generar.sh
 exit $LASTEXITCODE
