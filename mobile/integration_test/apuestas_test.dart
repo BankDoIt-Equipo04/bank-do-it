@@ -72,6 +72,7 @@ void main() {
       if (resultado == 'ganada') expect(find.text(r'$900'), findsOneWidget);
       await tocar('Ver detalle');
       await tocar('Marcar como $resultado');
+      await tocar('Confirmar');
       expect(find.text('En curso (0)'), findsOneWidget);
       expect(find.text('\$$saldo'), findsOneWidget);
       expect(find.text(r'$0'), findsOneWidget);

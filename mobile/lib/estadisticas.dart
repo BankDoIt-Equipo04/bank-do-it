@@ -27,14 +27,52 @@ class _EstadisticasState extends State<Estadisticas> {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Estadísticas',
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'Analiza tus resultados y la evolución de tu capital.',
+                style: TextStyle(color: Color(0xff758186)),
+              ),
+            ],
+          ),
+        ),
+
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Wrap(
-            alignment: WrapAlignment.center,
+            alignment: WrapAlignment.start,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SegmentedButton<bool>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  backgroundColor: WidgetStateProperty.resolveWith(
+                    (estados) => estados.contains(WidgetState.selected)
+                        ? const Color(0xff006b79)
+                        : const Color(0xffe6ebed),
+                  ),
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (estados) => estados.contains(WidgetState.selected)
+                        ? Colors.white
+                        : const Color(0xff66757a),
+                  ),
+                  side: const WidgetStatePropertyAll(BorderSide.none),
+                  shape: WidgetStatePropertyAll(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
                 segments: const [
                   ButtonSegment(value: false, label: Text('Mis resultados')),
                   ButtonSegment(value: true, label: Text('Globales')),
@@ -133,29 +171,99 @@ class _EstadisticasState extends State<Estadisticas> {
               final imagenes = datos['graficas'] as Json;
               final rachas = datos['rachas'] as Json;
               final roi = datos['roi_por_deporte'] as List;
-              return ListView(
-                key: const PageStorageKey('personales'),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  encabezado,
-                  _Grafica(
-                    'Evolución del bankroll y ganancia neta',
-                    imagenes['evolucion'],
-                    'Ganancia neta: ${dinero(datos['ganancia_neta'])}',
-                  ),
-                  _Grafica(
-                    'ROI por deporte',
-                    imagenes['roi'],
-                    roi
-                        .map((d) => "${d['deporte']}: ${d['roi_porcentaje']} %")
-                        .join(' · '),
-                  ),
-                  _Grafica(
-                    'Rachas de apuestas',
-                    imagenes['rachas'],
-                    'Mayor racha ganadora: ${rachas['maxima_ganadora']} · Mayor racha perdedora: ${rachas['maxima_perdedora']}',
-                  ),
-                ],
+              final montoResuelto = roi.fold<int>(
+                0,
+                (total, deporte) =>
+                    total + centavos(deporte['monto_resuelto'])!,
+              );
+              final ganancia = double.parse(datos['ganancia_neta']);
+              final roiGeneral = montoResuelto == 0
+                  ? '—'
+                  : '${(ganancia * 10000 / montoResuelto).toStringAsFixed(2)} %';
+              final evolucion = _Grafica(
+                'Evolución del bankroll y ganancia neta',
+                imagenes['evolucion'],
+                'Ganancia neta: ${dinero(datos['ganancia_neta'])}',
+              );
+              final categorias = _Grafica(
+                'ROI por deporte',
+                imagenes['roi'],
+                roi
+                    .map((d) => "${d['deporte']}: ${d['roi_porcentaje']} %")
+                    .join(' · '),
+              );
+              final historialRachas = _Grafica(
+                'Rachas de apuestas',
+                imagenes['rachas'],
+                'Mayor racha ganadora: ${rachas['maxima_ganadora']} · Mayor racha perdedora: ${rachas['maxima_perdedora']}',
+              );
+              return LayoutBuilder(
+                builder: (_, limites) {
+                  final ancho = limites.maxWidth >= 950;
+                  return ListView(
+                    key: const PageStorageKey('personales'),
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                    children: [
+                      encabezado,
+                      LayoutBuilder(
+                        builder: (_, espacio) => Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            for (final dato in [
+                              ('Ganancia neta', dinero(datos['ganancia_neta'])),
+                              (
+                                'Mayor racha ganadora',
+                                "${rachas['maxima_ganadora']}",
+                              ),
+                              (
+                                'Mayor racha perdedora',
+                                "${rachas['maxima_perdedora']}",
+                              ),
+                              ('ROI general', roiGeneral),
+                            ])
+                              SizedBox(
+                                width:
+                                    (espacio.maxWidth - (ancho ? 36 : 12)) /
+                                    (ancho ? 4 : 2),
+                                child: _Indicador(
+                                  dato.$1,
+                                  dato.$2,
+                                  destacado: dato.$1 == 'Ganancia neta',
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (ancho)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: evolucion),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 2,
+                              child: Column(
+                                children: [
+                                  categorias,
+                                  const SizedBox(height: 16),
+                                  historialRachas,
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        evolucion,
+                        const SizedBox(height: 16),
+                        categorias,
+                        const SizedBox(height: 16),
+                        historialRachas,
+                      ],
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -181,8 +289,15 @@ class _Grafica extends StatelessWidget {
   final String? imagen;
   @override
   Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: const BorderSide(color: Color(0xffe0e6e8)),
+    ),
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -203,6 +318,46 @@ class _Grafica extends StatelessWidget {
           ],
         ],
       ),
+    ),
+  );
+}
+
+class _Indicador extends StatelessWidget {
+  const _Indicador(this.etiqueta, this.valor, {this.destacado = false});
+  final String etiqueta, valor;
+  final bool destacado;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: destacado ? const Color(0xff006b79) : Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(
+        color: destacado ? const Color(0xff006b79) : const Color(0xffe0e6e8),
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          etiqueta,
+          style: TextStyle(
+            fontSize: 12,
+            color: destacado
+                ? const Color(0xffd5e9ed)
+                : const Color(0xff66757a),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          valor,
+          style: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+            color: destacado ? Colors.white : const Color(0xff171b1d),
+          ),
+        ),
+      ],
     ),
   );
 }
