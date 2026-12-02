@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.rows import dict_row
 from pydantic import AwareDatetime, BaseModel, Field
 
@@ -24,9 +24,15 @@ from .cuentas import (
     ESQUEMA_HTTP,
     Credenciales,
     Portador,
+    Recuperar,
     Registro,
     derivar,
     huella,
+    huella_codigo,
+    limitar,
+    nuevo_codigo,
+    origen_intento,
+    tarjeta,
 )
 from .resultados import resultados_personales
 
@@ -63,7 +69,7 @@ def conexion(usuario_id=None):
 
 
 @cuentas_pg.post("/registro", status_code=201)
-def registrar(datos: Registro):
+def registrar(datos: Registro, response: Response):
     sal = secrets.token_bytes(16)
     clave = derivar(datos.password, sal)
     with conexion() as db:
@@ -81,18 +87,25 @@ def registrar(datos: Registro):
                 raise HTTPException(409, "El alias ya está registrado.") from error
             uid, alias = cuenta["usuario_id"], cuenta["alias"]
             clave = cuenta["clave_derivada"]
+            sal = cuenta["sal"]
     with conexion(uid) as db:
         marca = hashlib.sha256(clave).hexdigest()
         db.execute("SELECT asegurar_usuario_api(%s,%s,%s,%s)", (uid, alias, marca, datos.saldo_inicial))
     with conexion() as db:
+        codigo = nuevo_codigo()
         db.execute("SELECT activar_cuenta(%s)", (uid,))
-    return {"usuario_id": uid, "alias": alias}
+        if not db.execute("SELECT guardar_codigo(%s,%s,%s,true) AS alias", (uid, sal, huella_codigo(codigo))).fetchone()["alias"]:
+            raise HTTPException(409, "Vuelve a iniciar sesión.")
+    return {"usuario_id": uid, **tarjeta(response, alias, codigo)}
 
 
 @cuentas_pg.post("/login")
 def iniciar(datos: Credenciales, response: Response):
     with conexion() as db:
         cuenta = db.execute("SELECT * FROM buscar_cuenta(%s)", (datos.alias,)).fetchone()
+        if cuenta:
+            db.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (cuenta["usuario_id"],))
+            cuenta = db.execute("SELECT * FROM buscar_cuenta(%s)", (datos.alias,)).fetchone()
         candidato = derivar(datos.password, cuenta["sal"] if cuenta else bytes(16))
         if not cuenta or not secrets.compare_digest(candidato, cuenta["clave_derivada"]):
             raise HTTPException(401, "Alias o contraseña incorrectos.")
@@ -115,6 +128,42 @@ def sesion(credencial: Portador):
 
 
 SesionPG = Annotated[tuple, Depends(sesion)]
+
+
+def limitar_pg(request):
+    with conexion() as db:
+        intentos = db.execute("SELECT contar_recuperacion(%s) AS total", (origen_intento(request),)).fetchone()["total"]
+    limitar(intentos)
+
+
+@cuentas_pg.post("/recuperar")
+def recuperar(datos: Recuperar, request: Request, response: Response):
+    limitar_pg(request)
+    codigo = nuevo_codigo()
+    sal = secrets.token_bytes(16)
+    with conexion() as db:
+        alias = db.execute("SELECT recuperar_cuenta(%s,%s,%s,%s) AS alias",
+                           (huella_codigo(datos.codigo.get_secret_value()), huella_codigo(codigo),
+                            sal, derivar(datos.password, sal))).fetchone()["alias"]
+        if not alias:
+            raise HTTPException(400, "Código de recuperación inválido o ya utilizado.")
+    return tarjeta(response, alias, codigo)
+
+
+@cuentas_pg.post("/codigo")
+def renovar_codigo(datos: Credenciales, actual: SesionPG, request: Request, response: Response):
+    limitar_pg(request)
+    with conexion() as db:
+        cuenta = db.execute("SELECT * FROM buscar_cuenta(%s)", (datos.alias,)).fetchone()
+        if not cuenta or cuenta["usuario_id"] != actual[0] or not secrets.compare_digest(
+                derivar(datos.password, cuenta["sal"]), cuenta["clave_derivada"]):
+            raise HTTPException(400, "La contraseña actual es incorrecta.")
+        codigo = nuevo_codigo()
+        alias = db.execute("SELECT guardar_codigo(%s,%s,%s,false) AS alias",
+                           (actual[0], cuenta["sal"], huella_codigo(codigo))).fetchone()["alias"]
+        if not alias:
+            raise HTTPException(409, "Vuelve a iniciar sesión.")
+    return tarjeta(response, alias, codigo)
 
 
 @admin_pg.get("/cuentas")

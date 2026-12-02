@@ -4,6 +4,7 @@ import 'borradores.dart';
 import 'bankroll.dart';
 import 'acceso.dart';
 import 'administracion.dart';
+import 'recuperacion.dart';
 import 'estadisticas.dart';
 
 import 'package:flutter/foundation.dart';
@@ -234,6 +235,12 @@ class _PrincipalState extends State<Principal> {
         );
       },
     );
+    final codigo = IconButton(
+      tooltip: 'Código de recuperación',
+      icon: const Icon(Icons.key),
+      onPressed: () => Navigator.push<String>(context,
+        MaterialPageRoute(builder: (_) => Recuperacion(api: api))),
+    );
     final botonSalir = cerrando
         ? const SizedBox.square(
             dimension: 24,
@@ -264,7 +271,7 @@ class _PrincipalState extends State<Principal> {
       appBar: superior
           ? AppBar(
               backgroundColor: Colors.white,
-              actions: [?administracion, botonSalir],
+              actions: [?administracion, codigo, botonSalir],
               surfaceTintColor: Colors.transparent,
               title: kIsWeb
                   ? SingleChildScrollView(
@@ -324,7 +331,7 @@ class _PrincipalState extends State<Principal> {
                     ),
                     trailing: Column(
                       mainAxisSize: MainAxisSize.min,
-                      children: [?administracion, botonSalir],
+                      children: [?administracion, codigo, botonSalir],
                     ),
                     labelType: NavigationRailLabelType.all,
                     selectedIndex: actual.index,

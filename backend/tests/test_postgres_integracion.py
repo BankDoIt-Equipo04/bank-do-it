@@ -56,6 +56,19 @@ def test_apuestas_en_ambos_fragmentos():
         assert resultados["ganancia_neta"] == "100.00"
         assert resultados["roi_por_deporte"][0]["roi_porcentaje"] == "100.00"
         assert resultados["rachas"]["maxima_ganadora"] == 1
-        assert cliente.post("/auth/logout", headers=headers).status_code == 204
+        password = uuid4().hex
+        renovado = cliente.post("/auth/codigo", headers=headers, json=datos)
+        assert renovado.status_code == 200
+        assert cliente.post("/auth/recuperar", json={"codigo": registro.json()["codigo"], "password": password}).status_code == 400
+        cambio = {"codigo": renovado.json()["codigo"], "password": password}
+        recuperada = cliente.post("/auth/recuperar", json=cambio)
+        assert recuperada.json()["alias"] == datos["alias"]
+        assert cliente.post("/auth/recuperar", json=cambio).status_code == 400
+        assert cliente.post("/auth/login", json=datos).status_code == 401
+        nueva = cliente.post("/auth/login", json={**datos, "password": password}).json()
+        assert nueva["usuario_id"] == uid
+        acceso = {"Authorization": "Bearer " + nueva["access_token"]}
+        assert cliente.get(ruta + "/resultados", headers=acceso).json() == resultados
+        assert cliente.post("/auth/logout", headers=acceso).status_code == 204
         assert cliente.get(ruta + "/historial", headers=headers).status_code == 401
     assert paridades == {0, 1}

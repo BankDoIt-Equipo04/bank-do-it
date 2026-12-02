@@ -230,5 +230,55 @@ GRANT EXECUTE ON FUNCTION registrar_cuenta(VARCHAR, BYTEA, BYTEA), activar_cuent
     buscar_cuenta(VARCHAR), crear_sesion(BYTEA, BIGINT, TIMESTAMPTZ),
     validar_sesion(BYTEA), cerrar_sesion(BYTEA) TO bankdoit_api;
 
+-- Recuperación sin correo. La cuenta de servicio sólo ejecuta las funciones.
+ALTER TABLE cuenta ADD COLUMN IF NOT EXISTS huella_recuperacion BYTEA;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_cuenta_recuperacion ON cuenta(huella_recuperacion)
+    WHERE huella_recuperacion IS NOT NULL;
+CREATE TABLE IF NOT EXISTS limite_recuperacion (
+    origen BYTEA PRIMARY KEY, ventana BIGINT NOT NULL, intentos INTEGER NOT NULL
+);
+CREATE OR REPLACE FUNCTION contar_recuperacion(p_origen BYTEA) RETURNS INTEGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_ventana BIGINT := floor(extract(epoch FROM now()) / 600); v_total INTEGER;
+BEGIN
+    DELETE FROM limite_recuperacion WHERE ventana < v_ventana;
+    INSERT INTO limite_recuperacion VALUES (p_origen,v_ventana,1)
+    ON CONFLICT(origen) DO UPDATE SET ventana=excluded.ventana,
+        intentos=CASE WHEN limite_recuperacion.ventana=excluded.ventana
+                      THEN limite_recuperacion.intentos+1 ELSE 1 END
+    RETURNING intentos INTO v_total;
+    RETURN v_total;
+END $$;
+
+CREATE OR REPLACE FUNCTION guardar_codigo(p_id BIGINT, p_sal BYTEA, p_huella BYTEA, p_inicial BOOLEAN)
+RETURNS VARCHAR LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    UPDATE cuenta SET huella_recuperacion=p_huella
+    WHERE usuario_id=p_id AND sal=p_sal AND estado='activa'
+      AND (NOT p_inicial OR huella_recuperacion IS NULL) RETURNING alias;
+$$;
+
+CREATE OR REPLACE FUNCTION recuperar_cuenta(p_anterior BYTEA, p_nueva BYTEA, p_sal BYTEA, p_clave BYTEA)
+RETURNS VARCHAR LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_id BIGINT; v_alias VARCHAR; v_llave TEXT := llave_cifrado();
+BEGIN
+    SELECT usuario_id INTO v_id FROM cuenta WHERE huella_recuperacion=p_anterior AND estado='activa';
+    IF v_id IS NULL THEN RETURN NULL; END IF;
+    PERFORM pg_advisory_xact_lock(v_id);
+    IF v_llave IS NULL AND EXISTS(SELECT 1 FROM cuenta WHERE usuario_id=v_id AND clave_cifrada) THEN
+        RAISE EXCEPTION 'llave_de_cifrado_no_configurada';
+    END IF;
+    UPDATE cuenta SET sal=p_sal, huella_recuperacion=p_nueva, clave_cifrada=v_llave IS NOT NULL,
+        clave_derivada=CASE WHEN v_llave IS NULL THEN p_clave
+            ELSE pgp_sym_encrypt_bytea(p_clave,v_llave,'cipher-algo=aes256') END
+    WHERE usuario_id=v_id AND huella_recuperacion=p_anterior AND estado='activa' RETURNING alias INTO v_alias;
+    IF FOUND THEN DELETE FROM sesion WHERE usuario_id=v_id; END IF;
+    RETURN v_alias;
+END $$;
+
+REVOKE ALL ON FUNCTION guardar_codigo(BIGINT,BYTEA,BYTEA,BOOLEAN), recuperar_cuenta(BYTEA,BYTEA,BYTEA,BYTEA),
+    contar_recuperacion(BYTEA) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION guardar_codigo(BIGINT,BYTEA,BYTEA,BOOLEAN), recuperar_cuenta(BYTEA,BYTEA,BYTEA,BYTEA),
+    contar_recuperacion(BYTEA) TO bankdoit_api;
+
 COMMIT;
 SELECT 'directorio de cuentas listo en el primario impar' AS resultado;

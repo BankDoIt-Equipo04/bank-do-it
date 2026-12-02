@@ -41,6 +41,7 @@ void main() {
     await completar('Contraseña', clave);
     await completar('Saldo inicial simulado', '1000');
     await tocar('Registrar cuenta');
+    await tocar('Ya guardé el código');
     await completar('Contraseña', clave);
     await tocar('Entrar');
     expect(find.text(r'$1000'), findsOneWidget);
@@ -103,6 +104,7 @@ void main() {
     await completar('Contraseña', clave);
     await completar('Saldo inicial simulado', '75');
     await tocar('Registrar cuenta');
+    await tocar('Ya guardé el código');
     await completar('Contraseña', 'incorrecta');
     await tocar('Entrar');
     expect(find.text('Alias o contraseña incorrectos.'), findsOneWidget);
