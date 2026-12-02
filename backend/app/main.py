@@ -22,6 +22,20 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Content-Type", "Idempotency-Key", "Authorization"],
 )
+
+
+# Cabeceras de seguridad en todas las respuestas (#99, hallazgos de OWASP ZAP):
+# el navegador no adivina el tipo de contenido y no entrega las respuestas a
+# páginas de otro origen que las pidan sin CORS (la política solo aplica a esas
+# peticiones). La app web usa CORS, así que no la afecta.
+@app.middleware("http")
+async def cabeceras_seguridad(request, call_next):
+    respuesta = await call_next(request)
+    respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
+    respuesta.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    return respuesta
+
+
 if os.environ.get("BANKDOIT_BACKEND") == "postgres":
     from .postgres import admin_pg, apuestas_pg, cuentas_pg, sesion
 

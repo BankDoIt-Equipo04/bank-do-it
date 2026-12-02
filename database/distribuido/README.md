@@ -327,6 +327,12 @@ En la prueba, durante la partición `monitorear.ps1` alertó que ambos primarios
 
 El análisis de riesgos del sistema completo (activos, vulnerabilidades, amenazas, defensas y riesgos de la IA, con la tríada CIA) está en [docs/seguridad/analisis_riesgos.md](../../docs/seguridad/analisis_riesgos.md) (#78).
 
+**Evaluación de vulnerabilidades (#99):** `probar_vulnerabilidades.ps1` escanea la simulación y esta computadora con **nmap** (puertos, TLS y certificado) y la API con **OWASP ZAP** (escaneo activo con una sesión iniciada), y prueba la fuerza bruta en el inicio de sesión. Se corrigieron dos hallazgos:
+- PostgreSQL aceptaba TLS 1.2 con cifrados débiles. Ahora solo acepta TLS 1.3, y **en los equipos reales hay que recrear los contenedores** con `docker compose --profile ... up -d`.
+- A la API le faltaban dos cabeceras de seguridad.
+
+Queda pendiente el límite de intentos del login (#97). Informe: [docs/seguridad/evaluacion_vulnerabilidades.md](../../docs/seguridad/evaluacion_vulnerabilidades.md). Evidencia: [evidencia/evidencia_vulnerabilidades.md](evidencia/evidencia_vulnerabilidades.md).
+
 | Control | Cómo | Dónde |
 | --- | --- | --- |
 | **Cifrado en reposo** de la clave derivada de las cuentas | AES-256 con `pgcrypto` (`pgp_sym_encrypt_bytea`). La llave llega al servidor como parámetro `bankdoit.clave_cifrado` (desde `BANKDOIT_CLAVE_CIFRADO` en `.env`), **no se guarda en la base**: no aparece en `pg_dump`, en los respaldos físicos ni en el volumen. `buscar_cuenta()` devuelve la clave ya descifrada, así que la API no cambia. Las cuentas existentes se cifran al aplicar `20_acceso_api.sh` | `init/21_directorio_cuentas.sql`, `init/tls.sh`, `init/replica.sh` |

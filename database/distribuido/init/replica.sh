@@ -48,7 +48,7 @@ fi
 TLS=()
 if [ -f /var/lib/postgresql/tls/server.crt ]; then
     TLS=(-c ssl=on -c ssl_cert_file=/var/lib/postgresql/tls/server.crt
-         -c ssl_key_file=/var/lib/postgresql/tls/server.key -c ssl_min_protocol_version=TLSv1.2)
+         -c ssl_key_file=/var/lib/postgresql/tls/server.key -c ssl_min_protocol_version=TLSv1.3)
 fi
 # Si la réplica se promueve (#18), archiva el WAL de su fragmento (#57).
 ARCHIVO=()

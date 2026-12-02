@@ -56,7 +56,7 @@ services:
               "-c", "wal_sender_timeout=10s", "-c", "wal_receiver_timeout=10s",
               "-c", "ssl=on", "-c", "ssl_cert_file=/var/lib/postgresql/tls/server.crt",
               "-c", "ssl_key_file=/var/lib/postgresql/tls/server.key",
-              "-c", "ssl_min_protocol_version=TLSv1.2"]
+              "-c", "ssl_min_protocol_version=TLSv1.3"]
     ports: ["${BIND_IP:-127.0.0.1}:${PUERTO_A_PRIMARIO:-5441}:5432"]
     volumes:
       - datos_a_primario_impar:/var/lib/postgresql/data
@@ -111,7 +111,7 @@ services:
               "-c", "wal_sender_timeout=10s", "-c", "wal_receiver_timeout=10s",
               "-c", "ssl=on", "-c", "ssl_cert_file=/var/lib/postgresql/tls/server.crt",
               "-c", "ssl_key_file=/var/lib/postgresql/tls/server.key",
-              "-c", "ssl_min_protocol_version=TLSv1.2"]
+              "-c", "ssl_min_protocol_version=TLSv1.3"]
     ports: ["${BIND_IP:-127.0.0.1}:${PUERTO_B_PRIMARIO:-5451}:5432"]
     volumes:
       - datos_b_primario_par:/var/lib/postgresql/data
