@@ -424,6 +424,79 @@ class _DetalleState extends State<Detalle> {
   String? error;
   Future<void> resolver(String resultado) async {
     if (guardando) return;
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        icon: const Icon(
+          Icons.assignment_turned_in_outlined,
+          color: Color(0xff006b79),
+          size: 32,
+        ),
+        title: const Text('Confirmar resultado'),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '¿Deseas marcar esta apuesta como $resultado? Esta operación actualizará el saldo de tu bankroll.',
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xfff5f7f8),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final dato in [
+                      ('Partido', widget.partido),
+                      ('Monto', dinero(widget.apuesta['monto'])),
+                      ('Nuevo estado', resultado),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(dato.$1),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Text(
+                                dato.$2,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted || guardando) return;
     setState(() {
       guardando = true;
       error = null;
@@ -441,42 +514,179 @@ class _DetalleState extends State<Detalle> {
   @override
   Widget build(BuildContext context) {
     final a = widget.apuesta;
+    Widget panel(Widget child) => Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xffe0e6e8)),
+      ),
+      child: child,
+    );
+    final evento = panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              const Text(
+                'INFORMACIÓN DEL EVENTO',
+                style: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 1,
+                  color: Color(0xff758186),
+                ),
+              ),
+              Chip(
+                backgroundColor: const Color(0xffe7f1f3),
+                side: BorderSide.none,
+                label: Text(a['estado']),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            widget.partido,
+            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 24),
+          const Text('Selección', style: TextStyle(color: Color(0xff758186))),
+          Text(
+            a['seleccion'],
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+          ),
+          const Divider(height: 32),
+          Wrap(
+            spacing: 48,
+            runSpacing: 16,
+            children: [
+              for (final dato in [
+                ('Monto registrado', dinero(a['monto'])),
+                ('Cuota decimal', a['cuota'].toString()),
+              ])
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dato.$1,
+                      style: const TextStyle(color: Color(0xff758186)),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      dato.$2,
+                      style: const TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final acciones = panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Actualizar resultado',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Selecciona el estado final del evento.',
+            style: TextStyle(color: Color(0xff758186)),
+          ),
+          const SizedBox(height: 16),
+          for (final resultado in ['ganada', 'perdida', 'anulada'])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: OutlinedButton(
+                onPressed: guardando ? null : () => resolver(resultado),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: Text('Marcar como $resultado'),
+              ),
+            ),
+          const Text(
+            'Se solicitará confirmación antes de actualizar el saldo de tu bankroll.',
+            style: TextStyle(fontSize: 12, color: Color(0xff758186)),
+          ),
+          if (guardando) const LinearProgressIndicator(),
+          if (error != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(error!, style: const TextStyle(color: Colors.red)),
+            ),
+        ],
+      ),
+    );
+    final comprobante = panel(Recuerdo(api: widget.api, apuestaId: a['id']));
     return PopScope<bool>(
       canPop: !guardando,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Detalle de apuesta')),
-        body: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Text(
-              widget.partido,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            for (final (nombre, valor) in [
-              ('Selección', a['seleccion']),
-              ('Monto', dinero(a['monto'])),
-              ('Cuota', a['cuota']),
-              ('Estado', a['estado']),
-            ])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(nombre),
-                subtitle: Text(valor),
-              ),
-            if (a['estado'] == 'pendiente')
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final resultado in ['ganada', 'perdida', 'anulada'])
-                    OutlinedButton(
-                      onPressed: guardando ? null : () => resolver(resultado),
-                      child: Text('Marcar como $resultado'),
+        backgroundColor: const Color(0xfff5f7f8),
+        appBar: AppBar(
+          title: const Text('Detalle de apuesta'),
+          backgroundColor: Colors.white,
+        ),
+        body: LayoutBuilder(
+          builder: (_, limites) => SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1150),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Consulta la información y actualiza el resultado de tu apuesta.',
+                      style: TextStyle(color: Color(0xff758186)),
                     ),
-                ],
+                    const SizedBox(height: 20),
+                    if (limites.maxWidth >= 850)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              children: [
+                                evento,
+                                const SizedBox(height: 20),
+                                comprobante,
+                              ],
+                            ),
+                          ),
+                          if (a['estado'] == 'pendiente') ...[
+                            const SizedBox(width: 24),
+                            Expanded(child: acciones),
+                          ],
+                        ],
+                      )
+                    else ...[
+                      evento,
+                      const SizedBox(height: 20),
+                      if (a['estado'] == 'pendiente') ...[
+                        acciones,
+                        const SizedBox(height: 20),
+                      ],
+                      comprobante,
+                    ],
+                  ],
+                ),
               ),
-            if (error != null) Text(error!),
-            Recuerdo(api: widget.api, apuestaId: a["id"]),
-          ],
+            ),
+          ),
         ),
       ),
     );

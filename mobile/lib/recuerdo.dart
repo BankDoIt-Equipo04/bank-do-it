@@ -115,11 +115,28 @@ class _RecuerdoState extends State<Recuerdo> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Divider(height: 32),
       Text(
-        'Recuerdo fotográfico',
+        'Comprobante de apuesta',
         style: Theme.of(context).textTheme.titleMedium,
       ),
+      const SizedBox(height: 12),
+      if (imagen == null && !ocupado)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.image_outlined, size: 36, color: Color(0xff006b79)),
+              SizedBox(height: 8),
+              Text('Adjunta una captura o comprobante'),
+              Text(
+                'Conserva una evidencia de tu operación.',
+                style: TextStyle(color: Color(0xff758186)),
+              ),
+            ],
+          ),
+        ),
+      if (ocupado) const LinearProgressIndicator(),
       if (imagen != null)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
