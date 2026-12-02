@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.bankdoit-demo/
+tests/
+*.env
+.env*
+coverage.xml
+Dockerfile
+compose*.yaml

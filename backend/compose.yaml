@@ -1,0 +1,51 @@
+# =====================================================================
+# BANKDOIT · servicios: API y publicación de conteos globales (#89)
+# Rol "equipo de servicios". Los nodos de PostgreSQL se levantan con
+# database/distribuido/docker-compose.yml y MongoDB con
+# analytics/compose.yaml (ver docs/despliegue.md).
+#
+# Variables (en backend/.env; copia backend/.env.example):
+#   BANKDOIT_PG_IMPAR_DSN, BANKDOIT_PG_PAR_DSN  primarios de cada fragmento,
+#        con sslmode=verify-full y sslrootcert=/certs/ca.crt
+#   BANKDOIT_PG_PASSWORD   contraseña del rol bankdoit_api
+#   MONGODB_URI            MongoDB de análisis
+#   BANKDOIT_CA            ruta local de ca.crt (se monta en /certs/ca.crt)
+#   API_BIND, API_PUERTO   dónde se publica la API (127.0.0.1:8000)
+#
+#   docker compose up -d --build                      API
+#   docker compose run --rm analitica                 publica los conteos en MongoDB
+# Todo en una sola computadora (con la simulación y MongoDB locales):
+#   docker compose -f compose.yaml -f compose.local.yaml up -d --build
+# =====================================================================
+name: bankdoit-servicios
+
+x-comun: &comun
+  image: bankdoit-api:local
+  environment:
+    BANKDOIT_PG_IMPAR_DSN: ${BANKDOIT_PG_IMPAR_DSN:-}
+    BANKDOIT_PG_PAR_DSN: ${BANKDOIT_PG_PAR_DSN:-}
+    BANKDOIT_PG_PASSWORD: ${BANKDOIT_PG_PASSWORD:?Define BANKDOIT_PG_PASSWORD en backend/.env}
+    MONGODB_URI: ${MONGODB_URI:-mongodb://host.docker.internal:27017}
+  volumes:
+    - ${BANKDOIT_CA:-../database/distribuido/certs/ca.crt}:/certs/ca.crt:ro
+  # Endurecimiento del contenedor: sistema de archivos de solo lectura,
+  # sin capacidades de Linux y sin escalar privilegios.
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  api:
+    <<: *comun
+    build: .
+    container_name: ${BANKDOIT_PREFIJO:-}bankdoit-api
+    restart: unless-stopped
+    ports: ["${API_BIND:-127.0.0.1}:${API_PUERTO:-8000}:8000"]
+
+  # Proceso analítico: lee los dos primarios y publica el corte en MongoDB.
+  analitica:
+    <<: *comun
+    profiles: ["analitica"]
+    restart: "no"
+    command: ["python", "-c", "import publicar_globales as p; c = p.publicar(); print(f'Impar: {c[\"impar\"]} | Par: {c[\"par\"]} | Total: {sum(c.values())}')"]

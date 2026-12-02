@@ -1,0 +1,29 @@
+# =====================================================================
+# BANKDOIT · todo en una sola computadora (#89)
+# Se combina con compose.yaml cuando los nodos de PostgreSQL y MongoDB
+# corren en el mismo equipo: la API se une a sus redes de Docker y los
+# encuentra por nombre de servicio.
+#   docker compose -f compose.yaml -f compose.local.yaml up -d --build
+# Variables opcionales: RED_DATOS (red de los nodos) y RED_ANALITICA
+# (red de MongoDB).
+# =====================================================================
+x-local: &local
+  environment:
+    BANKDOIT_PG_IMPAR_DSN: "host=nodo-a-primario-impar port=5432 dbname=bankdoit user=bankdoit_api sslmode=verify-full sslrootcert=/certs/ca.crt"
+    BANKDOIT_PG_PAR_DSN: "host=nodo-b-primario-par port=5432 dbname=bankdoit user=bankdoit_api sslmode=verify-full sslrootcert=/certs/ca.crt"
+    MONGODB_URI: mongodb://mongo:27017
+  networks: [datos, analitica]
+
+services:
+  api:
+    <<: *local
+  analitica:
+    <<: *local
+
+networks:
+  datos:
+    external: true
+    name: ${RED_DATOS:-bankdoit-distribuido_default}
+  analitica:
+    external: true
+    name: ${RED_ANALITICA:-bankdoit-analytics_default}
