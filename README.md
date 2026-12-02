@@ -42,6 +42,10 @@ Las actividades se registran en los [Issues del proyecto](https://github.com/Ban
 
 El equipo utilizará ChatGPT y Claude como herramientas de apoyo. En la bitácora de IA se documentará qué aportes se incorporaron, por qué se aceptaron y cómo se verificaron.
 
+## Despliegue
+
+Cómo levantar cada parte con Docker Compose según el rol de cada equipo (nodos de PostgreSQL, API, análisis y monitoreo): [docs/despliegue.md](docs/despliegue.md).
+
 ## Estado del proyecto
 
 El proyecto se encuentra en la primera entrega, dedicada a la propuesta y al diseño inicial. Las instrucciones de instalación y ejecución se agregarán cuando esté disponible la primera versión funcional.

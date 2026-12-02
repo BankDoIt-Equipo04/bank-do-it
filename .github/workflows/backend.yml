@@ -38,3 +38,21 @@ jobs:
         with:
           name: cobertura-backend
           path: backend/coverage.xml
+
+  # Imagen de la API (#89): se construye en cada cambio para que el
+  # Dockerfile y el compose no se queden atrás del código.
+  imagen:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validar el compose
+        run: BANKDOIT_PG_PASSWORD=ci docker compose -f compose.yaml -f compose.local.yaml config --quiet
+      - name: Construir la imagen
+        run: docker build -t bankdoit-api:ci .
+      - name: Comprobar la imagen (usuario sin privilegios y módulos)
+        run: |
+          test "$(docker run --rm bankdoit-api:ci id -u)" != "0"
+          docker run --rm bankdoit-api:ci python -c "import app.main, publicar_globales"
