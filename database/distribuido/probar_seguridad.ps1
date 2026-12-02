@@ -132,7 +132,7 @@ $roles = Q $A_PRIM "SELECT string_agg(rolname || '=' || CASE WHEN rolreplication
 Verificar ($roles -eq 'bankdoit_api=sin replicación, bankdoit_monitor=sin replicación, replicador=replicación') 'Roles' 'Roles separados: API, monitor y replicación' $roles
 foreach ($c in $todos) {
     $p = Q $c "SELECT current_setting('ssl') || ' / ' || current_setting('ssl_min_protocol_version') || ' / ' || current_setting('password_encryption')"
-    Verificar ($p -eq 'on / TLSv1.2 / scram-sha-256') 'Parámetros' "$c TLS y SCRAM" $p
+    Verificar ($p -eq 'on / TLSv1.3 / scram-sha-256') 'Parámetros' "$c TLS y SCRAM" $p
 }
 
 # ------------------------------------------------ 5. secretos fuera del repo
