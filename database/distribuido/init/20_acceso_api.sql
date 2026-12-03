@@ -135,6 +135,70 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
      WHERE m.usuario_id = p_usuario;
 $$;
 
+-- #87: la clave se conserva junto al movimiento para que sobreviva a reintentos y failover.
+ALTER TABLE movimiento ADD COLUMN IF NOT EXISTS clave_operacion VARCHAR(128);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_movimiento_clave_operacion
+    ON movimiento (usuario_id, clave_operacion) WHERE clave_operacion IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION registrar_movimiento_api(
+    p_usuario BIGINT, p_tipo TEXT, p_importe NUMERIC, p_clave TEXT
+)
+RETURNS TABLE (id BIGINT, repetido BOOLEAN)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    v_saldo bankroll;
+    v_previo movimiento;
+BEGIN
+    IF p_tipo IS NULL OR p_tipo NOT IN ('aportacion', 'retiro')
+       OR p_importe IS NULL OR p_importe <= 0 OR p_importe > 99999999.99
+       OR p_importe <> round(p_importe, 2) OR p_clave IS NULL
+       OR p_clave !~ '^[!-~]{1,128}$' THEN
+        RAISE EXCEPTION 'movimiento_invalido';
+    END IF;
+
+    v_saldo := bloquear_bankroll(p_usuario);
+    SELECT * INTO v_previo FROM movimiento
+     WHERE usuario_id = p_usuario AND clave_operacion = p_clave;
+    IF FOUND THEN
+        IF v_previo.tipo <> p_tipo OR abs(v_previo.cambio_disponible) <> p_importe THEN
+            RAISE EXCEPTION 'clave_reutilizada';
+        END IF;
+        RETURN QUERY SELECT v_previo.movimiento_id, TRUE;
+        RETURN;
+    END IF;
+
+    IF p_tipo = 'retiro' AND v_saldo.saldo_disponible < p_importe THEN
+        RAISE EXCEPTION 'saldo_insuficiente';
+    END IF;
+    RETURN QUERY
+        INSERT INTO movimiento (usuario_id, tipo, cambio_disponible, cambio_en_juego, clave_operacion)
+        VALUES (p_usuario, p_tipo, CASE WHEN p_tipo = 'retiro' THEN -p_importe ELSE p_importe END,
+                0, p_clave)
+        RETURNING movimiento_id, FALSE;
+END $$;
+
+CREATE OR REPLACE FUNCTION consultar_movimientos_api(p_usuario BIGINT)
+RETURNS TABLE (id BIGINT, tipo VARCHAR, apuesta_id BIGINT, creado_en TIMESTAMPTZ,
+               cambio_disponible NUMERIC, cambio_en_juego NUMERIC)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT m.movimiento_id, m.tipo, m.apuesta_id, m.creado_en, m.cambio_disponible, m.cambio_en_juego
+      FROM movimiento m WHERE m.usuario_id = p_usuario ORDER BY m.movimiento_id DESC;
+$$;
+
+CREATE OR REPLACE FUNCTION cambiar_limite_api(p_usuario BIGINT, p_limite NUMERIC)
+RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+    IF p_limite IS NOT NULL AND
+       (p_limite <= 0 OR p_limite > 99999999.99 OR p_limite <> round(p_limite, 2)) THEN
+        RAISE EXCEPTION 'movimiento_invalido';
+    END IF;
+    UPDATE bankroll SET limite_semanal = p_limite WHERE usuario_id = p_usuario;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'usuario_inexistente';
+    END IF;
+END $$;
+
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -166,6 +230,9 @@ GRANT SELECT ON deporte, equipo, partido, fragmento_local TO bankdoit_api;
 -- Operaciones de negocio permitidas.
 GRANT EXECUTE ON FUNCTION
     movimientos_resultados(BIGINT),
+    registrar_movimiento_api(BIGINT, TEXT, NUMERIC, TEXT),
+    consultar_movimientos_api(BIGINT),
+    cambiar_limite_api(BIGINT, NUMERIC),
     asegurar_usuario_api(BIGINT, VARCHAR, TEXT, NUMERIC),
     crear_usuario(VARCHAR, TEXT, NUMERIC, NUMERIC, VARCHAR, BIGINT),
     registrar_apuesta(BIGINT, VARCHAR, BIGINT, VARCHAR, NUMERIC, NUMERIC, VARCHAR),

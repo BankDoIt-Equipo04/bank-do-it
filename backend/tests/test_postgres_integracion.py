@@ -113,3 +113,57 @@ def test_seguridad_login_y_auditoria_postgres(monkeypatch):
     assert any(f[0] == "acceso_limitado" for f in filas)
     assert any(f[0] == "autenticacion_exitosa" and f[1] == 200 for f in filas)
     assert datos["password"] not in str(filas) and token not in str(filas)
+
+
+def test_movimientos_y_presupuesto_en_ambos_fragmentos():
+    from app.postgres import conexion
+
+    cliente = TestClient(app)
+    cuentas = []
+    for _ in range(2):
+        datos = {"alias": "mov_" + uuid4().hex, "password": uuid4().hex}
+        registro = cliente.post("/auth/registro", json={**datos, "saldo_inicial": 100})
+        assert registro.status_code == 201, registro.text
+        login = cliente.post("/auth/login", json=datos)
+        assert login.status_code == 200, login.text
+        cuentas.append((registro.json()["usuario_id"], {"Authorization": "Bearer " + login.json()["access_token"]}))
+    assert {uid % 2 for uid, _ in cuentas} == {0, 1}
+
+    for (uid, acceso), (_, ajeno) in (cuentas, cuentas[::-1]):
+        ruta = f"/usuarios/{uid}/bankroll"
+        cabeceras = {**acceso, "Idempotency-Key": "aporte"}
+        aporte = {"tipo": "aportacion", "monto": "25.00"}
+        primera = cliente.post(ruta + "/movimientos", json=aporte, headers=cabeceras)
+        repetida = cliente.post(ruta + "/movimientos", json=aporte, headers=cabeceras)
+        assert primera.status_code == 201, primera.text
+        assert repetida.status_code == 200, repetida.text
+        assert primera.json() == repetida.json()
+        assert cliente.post(ruta + "/movimientos", json={**aporte, "monto": "30.00"},
+                            headers=cabeceras).status_code == 409
+
+        retiro = {"tipo": "retiro", "monto": "10.00"}
+        operacion = {**acceso, "Idempotency-Key": "retiro"}
+        assert cliente.post(ruta + "/movimientos", json={**retiro, "monto": "126.00"},
+                            headers=operacion).status_code == 409
+        assert cliente.post(ruta + "/movimientos", json=retiro, headers=operacion).status_code == 201
+        assert cliente.post(ruta + "/movimientos", json=retiro,
+                            headers={**ajeno, "Idempotency-Key": "ajeno"}).status_code == 404
+
+        limite = cliente.put(ruta + "/presupuesto", json={"limite": "50.00"}, headers=acceso)
+        assert limite.status_code == 200, limite.text
+        assert limite.json() == {"limite_centavos": 5000, "usado_centavos": 0}
+        vista = cliente.get(ruta + "/movimientos", headers=acceso)
+        assert vista.status_code == 200, vista.text
+        assert vista.json()["bankroll"]["disponible"] == "115.00"
+        assert vista.json()["ganancia_deportiva"] == "0.00"
+        assert [fila["tipo"] for fila in vista.json()["movimientos"]] == [
+            "retiro", "aportacion", "saldo_inicial"
+        ]
+        with conexion(uid) as db:
+            fila = db.execute("SELECT nombre FROM fragmento_local").fetchone()
+            assert fila["nombre"] == ("impar" if uid % 2 else "par")
+            saldo = db.execute("SELECT saldo_disponible FROM consultar_bankroll(%s)", (uid,)).fetchone()
+            assert saldo["saldo_disponible"] == 115
+        sin_limite = cliente.put(ruta + "/presupuesto", json={"limite": None}, headers=acceso)
+        assert sin_limite.status_code == 200, sin_limite.text
+        assert sin_limite.json()["limite_centavos"] is None
