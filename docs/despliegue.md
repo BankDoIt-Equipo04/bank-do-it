@@ -142,3 +142,9 @@ Con HTTPS, la API agrega la cabecera **HSTS** para que el navegador no vuelva a 
 **Corrección de la CA:** Python 3.13 rechazaba los certificados porque la CA no tenía la extensión `keyUsage`. `generar_certificados.ps1` ahora la reemite con **la misma llave**, así que los certificados de los nodos siguen siendo válidos y no hay que redesplegar nada. En el despliegue real basta con correrlo una vez donde está `ca.key` y repartir el nuevo `ca.crt`.
 
 Resultado en [evidencia_https.md](../database/distribuido/evidencia/evidencia_https.md).
+
+## Protección de accesos (#97)
+
+La API conserva límites de peticiones y una bitácora en el volumen `seguridad-api`.
+Ver [límites, consulta de eventos y configuración del proxy Tailscale](seguridad/accesos.md)
+antes de verificar la versión publicada. No se requiere migrar PostgreSQL.

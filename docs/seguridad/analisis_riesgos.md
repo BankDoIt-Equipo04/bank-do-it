@@ -121,3 +121,13 @@ El equipo usa ChatGPT y Claude como apoyo. Riesgos identificados:
 | Revisión de dependencias en CI | [backend.yml](../../.github/workflows/backend.yml) |
 
 Este análisis se actualiza cuando se implementa una acción del §6 o cuando una prueba encuentra un riesgo nuevo.
+
+## Actualización de R1 y R13: protección de accesos (#97)
+
+Se implementan límites persistentes por alias y origen y una bitácora de autenticaciones,
+denegaciones y bloqueos. Los límites, su justificación, la retención, las pruebas y los
+riesgos residuales están en [accesos.md](accesos.md). Esto remedia en código las acciones
+de R1 y R13 pendientes en la matriz original; su efectividad en la API publicada requiere
+actualizar el servicio y verificar el origen detrás de Tailscale. La protección no
+sustituye controles de red ante ataques distribuidos y puede bloquear temporalmente
+un alias conocido. La matriz anterior conserva la valoración realizada antes de #97.

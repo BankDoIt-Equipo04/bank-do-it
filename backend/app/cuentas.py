@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr, StringConstraints
 
 from .apuestas import Identificador, Ruta, transaccion
+from .seguridad import limitar_login
 
 router = APIRouter(prefix="/auth", tags=["Cuentas"])
 Alias = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[a-zA-Z0-9_.-]{3,40}$")]
@@ -86,7 +87,8 @@ def registrar(datos: Registro, ruta: Ruta, response: Response):
 
 
 @router.post("/login")
-def iniciar(datos: Credenciales, ruta: Ruta, response: Response):
+def iniciar(datos: Credenciales, ruta: Ruta, response: Response, request: Request):
+    limitar_login(request, datos.alias)
     with transaccion(ruta) as db:
         cuenta = db.execute("SELECT * FROM cuenta WHERE alias = ?", (datos.alias,)).fetchone()
     # El alias desconocido también pasa por la derivación de contraseña.
@@ -120,8 +122,9 @@ def sesion_actual(credencial: Portador, ruta: Ruta):
 Sesion = Annotated[sqlite3.Row, Depends(sesion_actual)]
 
 
-def exigir_titular(usuario_id: Identificador, sesion: Sesion):
+def exigir_titular(usuario_id: Identificador, sesion: Sesion, request: Request):
     if usuario_id != sesion["usuario_id"]:
+        request.state.evento_seguridad = "acceso_denegado"
         raise HTTPException(404, "Recurso inexistente.")
 
 

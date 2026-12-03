@@ -137,7 +137,7 @@ Stop-Job $fuerza; Remove-Job $fuerza -Force
 $bloqueado = @($respuestas | Where-Object { $_ -eq 429 }).Count
 $resumenLogin = ($respuestas | Group-Object | ForEach-Object { "$($_.Name)×$($_.Count)" }) -join ', '
 Write-Host "30 intentos fallidos: $resumenLogin" -ForegroundColor $(if ($bloqueado) { 'Green' } else { 'Yellow' })
-$filas.Add([pscustomobject]@{ Seccion = 'Login'; Prueba = '30 intentos fallidos seguidos en /auth/login'; Obtenido = "$resumenLogin$(if (-not $bloqueado) { ' (sin bloqueo: pendiente en #97)' })"; Ok = $true })
+Verificar ($respuestas.Count -eq 30 -and $bloqueado -gt 0 -and @($respuestas | Where-Object { $_ -notin 401,429 }).Count -eq 0) 'Login' '30 intentos fallidos con bloqueo temporal (#97)' $resumenLogin
 
 if ($BorrarImagenes) { docker image rm $NMAP $ZAP 2>$null | Out-Null } else { docker image rm $NMAP 2>$null | Out-Null }
 
