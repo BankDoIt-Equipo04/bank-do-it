@@ -36,3 +36,22 @@ Alertas de Suricata durante la prueba (eve.json):
 | 02:08:04 | 9000002 BANKDOIT posible escaneo de puertos (1×) | 172.29.0.7 | 172.29.0.3:881 |
 | 02:08:06 | 9000001 BANKDOIT conexion a PostgreSQL sin TLS (2×) | 172.29.0.7 | 172.29.0.3:5432 |
 | 02:08:06 | 9000004 BANKDOIT intento de entrar como superusuario postgres (2×) | 172.29.0.7 | 172.29.0.3:5432 |
+
+## Acceso autorizado por VPN en los equipos reales
+
+Prueba del 2026-12-03 desde la computadora de Osvaldo (`100.104.72.64`, integrante de la red de Tailscale), después de que Luis etiquetó la PC y la laptop como `tag:nodo`, aplicó las ACL de Tailscale y el Firewall de Windows de [docs/seguridad/endurecimiento.md](../../../docs/seguridad/endurecimiento.md#6-pasos-en-los-equipos-reales-luis) y recreó los contenedores endurecidos desde `main`.
+
+| Equipo | Puerto | Servicio | Esperado | Resultado | |
+| --- | --- | --- | --- | --- | --- |
+| Nodo A (PC) `100.99.43.35` | 5441 | PostgreSQL primario impar | Permitido | Conecta | ✔ |
+| Nodo A (PC) `100.99.43.35` | 5442 | PostgreSQL réplica par | Permitido | Conecta | ✔ |
+| Nodo A (PC) `100.99.43.35` | 445 | Carpetas compartidas de Windows | Bloqueado por la ACL | No conecta | ✔ |
+| Nodo A (PC) `100.99.43.35` | 3389 | Escritorio remoto | Bloqueado por la ACL | No conecta | ✔ |
+| Nodo B (laptop) `100.108.222.106` | 5451 | PostgreSQL | Permitido | Conecta | ✔ |
+| Nodo B (laptop) `100.108.222.106` | 5452 | PostgreSQL réplica impar | Permitido | Conecta | ✔ |
+| Nodo B (laptop) `100.108.222.106` | 445 | Carpetas compartidas de Windows | Bloqueado por la ACL | No conecta | ✔ |
+| Nodo B (laptop) `100.108.222.106` | 3389 | Escritorio remoto | Bloqueado por la ACL | No conecta | ✔ |
+
+- `tailscale status`: los dos nodos aparecen como `tagged-devices`, o sea, controlados por la etiqueta `tag:nodo` de la ACL.
+- El puerto permitido es PostgreSQL con TLS: `openssl s_client -starttls postgres -connect 100.99.43.35:5441` respondió con el certificado `CN=nodo-a.bankdoit`, emitido por la CA del proyecto, en **TLS 1.3** (`TLS_AES_256_GCM_SHA384`).
+- La API sigue disponible por HTTPS (`https://desktop-4q0gqns.taile8f005.ts.net/health` → `activo`).
