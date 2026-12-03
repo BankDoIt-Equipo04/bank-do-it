@@ -7,8 +7,10 @@
 #   firmas\respaldos_firma.pub   llave PÚBLICA: se comparte con quien deba
 #                                verificar los respaldos.
 # Uso (desde database\distribuido):  .\generar_llaves_firma.ps1 [-Forzar]
-# -Forzar reemplaza un par existente: los respaldos firmados antes ya no
-# se podrán verificar con la llave nueva (guarda la pública anterior).
+# -Forzar ROTA la llave (#100): la pública actual se archiva en
+# firmas\anteriores\ con la fecha, así verificar_respaldos.ps1 sigue
+# aceptando los respaldos firmados antes de la rotación. La privada
+# anterior se reemplaza: ya no se necesita para verificar.
 # =====================================================================
 param([switch]$Forzar)
 $ErrorActionPreference = 'Continue'
@@ -17,8 +19,14 @@ Set-Location $PSScriptRoot
 
 New-Item -ItemType Directory -Force $CARPETA_LLAVES | Out-Null
 if ((Test-Path $LLAVE_PRIVADA) -and -not $Forzar) {
-    Write-Host "Ya existe $LLAVE_PRIVADA; usa -Forzar para reemplazarla." -ForegroundColor Yellow
+    Write-Host "Ya existe $LLAVE_PRIVADA; usa -Forzar para rotarla." -ForegroundColor Yellow
     exit 1
+}
+if (Test-Path $LLAVE_PUBLICA) {
+    New-Item -ItemType Directory -Force $LLAVES_ANTERIORES | Out-Null
+    $archivada = Join-Path $LLAVES_ANTERIORES "respaldos_firma_$(Get-Date -Format 'yyyyMMdd-HHmmss').pub"
+    Copy-Item $LLAVE_PUBLICA $archivada
+    Write-Host "Llave pública anterior archivada en $archivada (los respaldos que firmó siguen verificándose)."
 }
 $s = Invoke-OpensslFirma @('genpkey', '-algorithm', 'ED25519', '-out', '/k/respaldos_firma.key') -LlavesEscribibles
 if ($script:codigoOpenssl -ne 0) { Write-Host "No se pudo generar la llave: $s" -ForegroundColor Red; exit 1 }

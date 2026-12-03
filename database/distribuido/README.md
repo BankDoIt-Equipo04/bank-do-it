@@ -279,6 +279,14 @@ Resultado en [evidencia/evidencia_firmas.md](evidencia/evidencia_firmas.md).
 
 **Corrección encontrada en esta prueba:** `20_acceso_api.sh` corría como root y dejaba `pg_hba.conf.anterior` con dueño root dentro de la carpeta de datos. Por eso `pg_basebackup` no podía leerla y **el respaldo físico fallaba** después de configurar el acceso de la API. Ahora la copia queda a nombre de `postgres`. En una instalación ya desplegada basta con volver a correr `20_acceso_api.sh` en los cuatro contenedores.
 
+### Custodia fuera del equipo y rotación de la llave de firma (#100)
+
+- `copiar_respaldos.ps1 -Destino E:\BANKDOIT` copia los respaldos firmados a una USB, un disco externo u otro equipo y verifica las firmas ya en el destino. La copia es acumulativa y nunca lleva llaves privadas ni el `.env`.
+- `restaurar_copia.ps1 -Origen E:\BANKDOIT` verifica la firma, recupera el respaldo en un PostgreSQL aislado y lo compara con su manifiesto. Si la copia fue alterada, no restaura.
+- `generar_llaves_firma.ps1 -Forzar` rota la llave de firma y archiva la pública anterior en `firmas\anteriores\`, así los respaldos viejos siguen verificándose.
+
+El plan completo (regla 3-2-1, inventario de secretos y rotación prevista) está en [docs/seguridad/custodia_respaldos.md](../../docs/seguridad/custodia_respaldos.md). Prueba: `probar_custodia.ps1 -Destino E:\BANKDOIT`.
+
 ## Respaldo de MongoDB de análisis (#58)
 
 La base `bankdoit_analytics` (colección `resumenes`, un documento por archivo procesado con su `corte_utc`) se respalda con `mongodump` desde `analytics\`:

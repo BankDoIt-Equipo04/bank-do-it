@@ -59,21 +59,44 @@ function New-FirmaRespaldo([string]$Respaldos, [string]$Fragmento, [string]$Fech
     "firmas/$nombre.sig ($($archivos.Count) archivos)"
 }
 
-# Verifica una lista: firma con la llave pública y SHA-256 de cada archivo.
-function Test-FirmaRespaldo([string]$Respaldos, [string]$Lista, [string]$LlavePublica = $LLAVE_PUBLICA) {
+# Llaves públicas retiradas al rotar la llave de firma (#100): se conservan
+# para que los respaldos firmados antes de la rotación sigan verificándose.
+$LLAVES_ANTERIORES = Join-Path $CARPETA_LLAVES 'anteriores'
+
+# Verifica una lista: firma con la llave pública (o con una llave anterior
+# conservada) y SHA-256 de cada archivo.
+function Test-FirmaRespaldo([string]$Respaldos, [string]$Lista, [string]$LlavePublica = $LLAVE_PUBLICA,
+                            [string]$Anteriores = $LLAVES_ANTERIORES) {
     $nombre = [IO.Path]::GetFileNameWithoutExtension($Lista)
-    $r = [ordered]@{ Lista = $nombre; Firma = $false; Archivos = 0; Problemas = New-Object System.Collections.Generic.List[string] }
+    $temporal = $null
+    $r = [ordered]@{ Lista = $nombre; Firma = $false; Llave = ''; Archivos = 0; Problemas = New-Object System.Collections.Generic.List[string] }
     if (-not (Test-Path (Join-Path $Respaldos "firmas\$nombre.sig"))) {
         $r.Problemas.Add('falta la firma (.sig)')
     } else {
-        $llaves = Split-Path -Parent (Resolve-Path $LlavePublica).Path
-        $pub = Split-Path -Leaf $LlavePublica
-        $s = Invoke-OpensslFirma @('pkeyutl', '-verify', '-pubin', '-inkey', "/k/$pub", '-rawin',
-                                   '-in', "/r/firmas/$nombre.sha256", '-sigfile', "/r/firmas/$nombre.sig") $Respaldos $llaves
-        $r.Firma = ($script:codigoOpenssl -eq 0 -and $s -match 'Signature Verified Successfully')
-        if (-not $r.Firma) { $r.Problemas.Add('firma inválida: la lista fue alterada o se firmó con otra llave') }
+        $candidatas = @((Resolve-Path $LlavePublica).Path)
+        if ($Anteriores -and (Test-Path $Anteriores)) {
+            $candidatas += @(Get-ChildItem $Anteriores -Filter '*.pub' | Sort-Object Name -Descending | ForEach-Object FullName)
+        }
+        # La lista y su firma se copian a una carpeta temporal del disco local:
+        # Docker Desktop no siempre puede montar memorias USB (#100). El
+        # SHA-256 de los archivos se calcula abajo directamente en el origen.
+        $temporal = Join-Path $env:TEMP "bankdoit_verificar_$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        New-Item -ItemType Directory -Force "$temporal\firmas" | Out-Null
+        Copy-Item (Join-Path $Respaldos "firmas\$nombre.sha256"), (Join-Path $Respaldos "firmas\$nombre.sig") "$temporal\firmas"
+        foreach ($candidata in $candidatas) {
+            $s = Invoke-OpensslFirma @('pkeyutl', '-verify', '-pubin', '-inkey', "/k/$(Split-Path -Leaf $candidata)", '-rawin',
+                                       '-in', "/r/firmas/$nombre.sha256", '-sigfile', "/r/firmas/$nombre.sig") $temporal (Split-Path -Parent $candidata)
+            if ($script:codigoOpenssl -eq 0 -and $s -match 'Signature Verified Successfully') {
+                $r.Firma = $true
+                $r.Llave = if ($candidata -eq $candidatas[0]) { 'actual' } else { "anterior ($(Split-Path -Leaf $candidata))" }
+                break
+            }
+        }
+        if (-not $r.Firma) { $r.Problemas.Add('firma inválida: la lista fue alterada o se firmó con una llave no confiable') }
     }
-    foreach ($linea in Get-Content (Join-Path $Respaldos "firmas\$nombre.sha256")) {
+    # Se usan exactamente los bytes de la lista cuya firma se comprobó.
+    $listaLeida = if ($temporal -and (Test-Path "$temporal\firmas\$nombre.sha256")) { "$temporal\firmas\$nombre.sha256" } else { Join-Path $Respaldos "firmas\$nombre.sha256" }
+    foreach ($linea in Get-Content $listaLeida) {
         if ($linea -notmatch '^([0-9a-f]{64})  (.+)$') { if ($linea.Trim()) { $r.Problemas.Add("línea inválida: $linea") }; continue }
         $esperado = $Matches[1]; $ruta = $Matches[2]
         $r.Archivos++
@@ -81,6 +104,7 @@ function Test-FirmaRespaldo([string]$Respaldos, [string]$Lista, [string]$LlavePu
         if (-not (Test-Path $completa)) { $r.Problemas.Add("falta $ruta"); continue }
         if ((Get-FileHash -Algorithm SHA256 $completa).Hash.ToLower() -ne $esperado) { $r.Problemas.Add("modificado: $ruta") }
     }
+    if ($temporal) { Remove-Item -Recurse -Force $temporal -ErrorAction SilentlyContinue }
     [pscustomobject]$r
 }
 
