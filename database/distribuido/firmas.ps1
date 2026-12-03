@@ -59,19 +59,33 @@ function New-FirmaRespaldo([string]$Respaldos, [string]$Fragmento, [string]$Fech
     "firmas/$nombre.sig ($($archivos.Count) archivos)"
 }
 
-# Verifica una lista: firma con la llave pública y SHA-256 de cada archivo.
-function Test-FirmaRespaldo([string]$Respaldos, [string]$Lista, [string]$LlavePublica = $LLAVE_PUBLICA) {
+# Llaves públicas retiradas al rotar la llave de firma (#100): se conservan
+# para que los respaldos firmados antes de la rotación sigan verificándose.
+$LLAVES_ANTERIORES = Join-Path $CARPETA_LLAVES 'anteriores'
+
+# Verifica una lista: firma con la llave pública (o con una llave anterior
+# conservada) y SHA-256 de cada archivo.
+function Test-FirmaRespaldo([string]$Respaldos, [string]$Lista, [string]$LlavePublica = $LLAVE_PUBLICA,
+                            [string]$Anteriores = $LLAVES_ANTERIORES) {
     $nombre = [IO.Path]::GetFileNameWithoutExtension($Lista)
-    $r = [ordered]@{ Lista = $nombre; Firma = $false; Archivos = 0; Problemas = New-Object System.Collections.Generic.List[string] }
+    $r = [ordered]@{ Lista = $nombre; Firma = $false; Llave = ''; Archivos = 0; Problemas = New-Object System.Collections.Generic.List[string] }
     if (-not (Test-Path (Join-Path $Respaldos "firmas\$nombre.sig"))) {
         $r.Problemas.Add('falta la firma (.sig)')
     } else {
-        $llaves = Split-Path -Parent (Resolve-Path $LlavePublica).Path
-        $pub = Split-Path -Leaf $LlavePublica
-        $s = Invoke-OpensslFirma @('pkeyutl', '-verify', '-pubin', '-inkey', "/k/$pub", '-rawin',
-                                   '-in', "/r/firmas/$nombre.sha256", '-sigfile', "/r/firmas/$nombre.sig") $Respaldos $llaves
-        $r.Firma = ($script:codigoOpenssl -eq 0 -and $s -match 'Signature Verified Successfully')
-        if (-not $r.Firma) { $r.Problemas.Add('firma inválida: la lista fue alterada o se firmó con otra llave') }
+        $candidatas = @((Resolve-Path $LlavePublica).Path)
+        if ($Anteriores -and (Test-Path $Anteriores)) {
+            $candidatas += @(Get-ChildItem $Anteriores -Filter '*.pub' | Sort-Object Name -Descending | ForEach-Object FullName)
+        }
+        foreach ($candidata in $candidatas) {
+            $s = Invoke-OpensslFirma @('pkeyutl', '-verify', '-pubin', '-inkey', "/k/$(Split-Path -Leaf $candidata)", '-rawin',
+                                       '-in', "/r/firmas/$nombre.sha256", '-sigfile', "/r/firmas/$nombre.sig") $Respaldos (Split-Path -Parent $candidata)
+            if ($script:codigoOpenssl -eq 0 -and $s -match 'Signature Verified Successfully') {
+                $r.Firma = $true
+                $r.Llave = if ($candidata -eq $candidatas[0]) { 'actual' } else { "anterior ($(Split-Path -Leaf $candidata))" }
+                break
+            }
+        }
+        if (-not $r.Firma) { $r.Problemas.Add('firma inválida: la lista fue alterada o se firmó con una llave no confiable') }
     }
     foreach ($linea in Get-Content (Join-Path $Respaldos "firmas\$nombre.sha256")) {
         if ($linea -notmatch '^([0-9a-f]{64})  (.+)$') { if ($linea.Trim()) { $r.Problemas.Add("línea inválida: $linea") }; continue }

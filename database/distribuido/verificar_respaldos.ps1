@@ -8,9 +8,11 @@
 #   .\verificar_respaldos.ps1 -Fecha 20261201-101500
 #   .\verificar_respaldos.ps1 -LlavePublica C:\ruta\respaldos_firma.pub
 #   .\verificar_respaldos.ps1 -Respaldos D:\copia\respaldos
-# Sale con código 1 si algún respaldo no pasa la verificación.
+#   .\verificar_respaldos.ps1 -Anteriores C:\ruta\llaves_anteriores
+# Acepta también las firmas de llaves rotadas que estén en firmas\anteriores
+# (o en -Anteriores) (#100). Sale con código 1 si algún respaldo no pasa.
 # =====================================================================
-param([string]$Fecha, [string]$LlavePublica, [string]$Respaldos)
+param([string]$Fecha, [string]$LlavePublica, [string]$Respaldos, [string]$Anteriores)
 $ErrorActionPreference = 'Continue'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\firmas.ps1"
@@ -25,9 +27,9 @@ if ($listas.Count -eq 0) { Write-Host 'No hay respaldos firmados que verificar.'
 
 $malos = 0
 foreach ($lista in $listas) {
-    $r = Test-FirmaRespaldo $Respaldos $lista.Name $LlavePublica
+    $r = Test-FirmaRespaldo $Respaldos $lista.Name $LlavePublica $(if ($Anteriores) { $Anteriores } else { $LLAVES_ANTERIORES })
     if ($r.Firma -and $r.Problemas.Count -eq 0) {
-        Write-Host "OK    $($r.Lista): firma válida, $($r.Archivos) archivos íntegros" -ForegroundColor Green
+        Write-Host "OK    $($r.Lista): firma válida (llave $($r.Llave)), $($r.Archivos) archivos íntegros" -ForegroundColor Green
     } else {
         Write-Host "FALLO $($r.Lista): $($r.Problemas -join '; ')" -ForegroundColor Red
         $malos++
