@@ -390,6 +390,22 @@ Resultado en [evidencia/evidencia_seguridad.md](evidencia/evidencia_seguridad.md
 
 Las capturas quedan en `capturas\trafico_fase1.pcap` y `capturas\trafico_fase2.pcap` para abrirlas con Wireshark. Están fuera del repositorio porque incluyen el intercambio de autenticación. En el despliegue real entre los equipos de Luis, este tráfico viaja además dentro del túnel de Tailscale (WireGuard). Resultado en [evidencia/evidencia_trafico.md](evidencia/evidencia_trafico.md).
 
+### Endurecimiento, bastión SSH, firewall y detección de intrusiones (#98)
+
+- **Nodos endurecidos:** los contenedores de PostgreSQL corren sin escalar privilegios (`no-new-privileges`), con solo 5 capacidades de Linux y con límite de procesos.
+- **`seguridad/compose.yaml`** agrega dos servicios:
+  - **Bastión SSH:** solo llaves Ed25519, sin root, sin reenvíos y con algoritmos modernos. Tiene firewall iptables (entrada `DROP`, SSH solo desde el origen autorizado) y fail2ban, que bloquea tras 3 intentos.
+  - **Suricata 7.0:** vigila la red de los nodos con reglas propias. Alerta ante PostgreSQL sin TLS, escaneo de puertos, ráfagas de SSH e intentos como superusuario.
+- **En los equipos reales:** las ACL de Tailscale y el Firewall de Windows los aplica Luis.
+
+```powershell
+docker compose -f seguridad\compose.yaml up -d --build      # bastión + Suricata
+ssh -i seguridad\llaves_ssh\admin -p 2222 admin@127.0.0.1   # administración
+.\probar_endurecimiento.ps1                                 # prueba completa
+```
+
+Documento: [docs/seguridad/endurecimiento.md](../../docs/seguridad/endurecimiento.md). Evidencia: [evidencia/evidencia_endurecimiento.md](evidencia/evidencia_endurecimiento.md).
+
 ## Análisis en MongoDB desde PostgreSQL con seudonimización (#62)
 
 Los resúmenes de análisis ahora se pueden generar con las **apuestas reales confirmadas en los dos fragmentos**, no solo con el CSV sintético.

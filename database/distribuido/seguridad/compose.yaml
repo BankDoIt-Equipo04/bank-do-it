@@ -1,0 +1,52 @@
+# =====================================================================
+# BANKDOIT · bastión SSH y detector de intrusiones (#98)
+# Se levanta junto a los nodos (misma red de Docker):
+#   docker compose -f seguridad\compose.yaml up -d --build
+# Variables:
+#   RED_DATOS          red de Docker de los nodos (bankdoit-distribuido_default)
+#   IDS_INTERFAZ       puente de esa red que vigila Suricata (br-<id>);
+#                      probar_endurecimiento.ps1 lo calcula solo
+#   SSH_PERMITIDO      orígenes que pueden entrar por SSH (por omisión, la
+#                      puerta de enlace de la red, o sea el equipo anfitrión)
+#   PUERTO_BASTION     puerto local del bastión (2222, solo en 127.0.0.1)
+#   SSH_LLAVE_PUBLICA  llave pública del administrador (llaves_ssh\admin.pub)
+# =====================================================================
+name: bankdoit-seguridad
+
+services:
+  bastion:
+    build: ./bastion
+    image: bankdoit-bastion:local
+    container_name: ${BANKDOIT_PREFIJO:-}bastion
+    hostname: bastion
+    restart: unless-stopped
+    # Solo lo que usan sshd (separación de privilegios), iptables y fail2ban.
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SETUID, SETGID, SYS_CHROOT, CHOWN, DAC_OVERRIDE, FOWNER, KILL, AUDIT_WRITE]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    environment:
+      SSH_PERMITIDO: ${SSH_PERMITIDO:-}
+    volumes:
+      - ${SSH_LLAVE_PUBLICA:-./llaves_ssh/admin.pub}:/claves/admin.pub:ro
+      - ../certs/ca.crt:/home/admin/ca.crt:ro
+    ports: ["127.0.0.1:${PUERTO_BASTION:-2222}:22"]
+    networks: [datos]
+
+  # Suricata ve todo el tráfico del puente de la red de los nodos.
+  ids:
+    image: jasonish/suricata:7.0@sha256:6f915ca62512c9859e888648765515b73b209dfa8a03a65edf1607f17e11fa51
+    container_name: ${BANKDOIT_PREFIJO:-}ids
+    restart: unless-stopped
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, SYS_NICE, SETUID, SETGID, SETPCAP, CHOWN, DAC_OVERRIDE]
+    command: ["-i", "${IDS_INTERFAZ:-eth0}", "-S", "/bankdoit/bankdoit.rules", "-k", "none"]
+    volumes:
+      - ./ids/bankdoit.rules:/bankdoit/bankdoit.rules:ro
+      - ./registros:/var/log/suricata
+
+networks:
+  datos:
+    external: true
+    name: ${RED_DATOS:-bankdoit-distribuido_default}

@@ -1,0 +1,11 @@
+# BANKDOIT · reglas propias de Suricata (#98)
+# Red interna de los nodos. Cada regla responde a un riesgo del análisis:
+#   9000001 conexión a PostgreSQL sin TLS (R3): el cliente envía el mensaje
+#           de inicio en claro (versión de protocolo 3.0) en lugar de pedir TLS.
+#   9000002 escaneo de puertos (reconocimiento previo a un ataque).
+#   9000003 ráfaga de conexiones SSH al bastión (fuerza bruta).
+#   9000004 intento de entrar como superusuario postgres desde la red.
+alert tcp any any -> any 5432 (msg:"BANKDOIT conexion a PostgreSQL sin TLS"; flow:to_server,established; content:"|00 03 00 00|"; offset:4; depth:4; classtype:policy-violation; sid:9000001; rev:1;)
+alert tcp any any -> any any (msg:"BANKDOIT posible escaneo de puertos"; flags:S,12; threshold:type both, track by_src, count 30, seconds 10; classtype:attempted-recon; sid:9000002; rev:1;)
+alert tcp any any -> any 22 (msg:"BANKDOIT rafaga de conexiones SSH (posible fuerza bruta)"; flags:S,12; threshold:type both, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:9000003; rev:1;)
+alert tcp any any -> any 5432 (msg:"BANKDOIT intento de entrar como superusuario postgres"; flow:to_server,established; content:"|00 03 00 00|"; offset:4; depth:4; content:"user|00|postgres|00|"; distance:0; classtype:attempted-admin; sid:9000004; rev:1;)
