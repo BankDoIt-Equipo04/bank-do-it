@@ -1,0 +1,13 @@
+# BANKDOIT · fail2ban (#98): 3 intentos fallidos en 10 minutos = bloqueo de 10 minutos.
+[DEFAULT]
+bantime = 10m
+findtime = 10m
+maxretry = 3
+banaction = iptables-allports
+backend = polling
+
+[sshd]
+enabled = true
+mode = aggressive
+port = 22
+logpath = /var/log/auth.log

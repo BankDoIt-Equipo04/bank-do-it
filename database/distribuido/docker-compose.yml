@@ -36,6 +36,14 @@ x-postgres: &postgres
     interval: 3s
     timeout: 3s
     retries: 40
+  # Endurecimiento (#98): sin escalar privilegios y solo las capacidades de
+  # Linux que usan el arranque (copiar el certificado y pasar de root al
+  # usuario postgres) y 20_acceso_api.sh (reescribir pg_hba.conf). Las réplicas
+  # corren como postgres desde el inicio. Límite de procesos contra fork bombs.
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+  pids_limit: 512
 
 services:
   # ------------------------------------------------------------- Nodo A

@@ -1,0 +1,6 @@
+# Llaves SSH del administrador y registros de Suricata (#98): se generan en
+# cada equipo y nunca se suben.
+llaves_ssh/*
+!llaves_ssh/.gitkeep
+registros/*
+!registros/.gitkeep
