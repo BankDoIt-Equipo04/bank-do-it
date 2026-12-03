@@ -34,6 +34,7 @@ from .cuentas import (
     origen_intento,
     tarjeta,
 )
+from .movimientos import LimiteSemanal, Operacion
 from .resultados import resultados_personales
 from .seguridad import limitar_login
 
@@ -44,6 +45,7 @@ ERRORES = {
     "administrador_requerido": 403, "sesion_invalida": 401,
     "alias_duplicado": 409, "cuenta_no_activa": 403, "usuario_inexistente": 404,
     "apuesta_inexistente": 404, "partido_inexistente": 404, "partido_no_disponible": 409,
+    "movimiento_invalido": 422,
     "saldo_insuficiente": 409, "clave_reutilizada": 409, "resultado_en_conflicto": 409,
 }
 
@@ -234,9 +236,55 @@ def historial(usuario_id: Identificador, origen: Origen | None = None, deporte: 
 @apuestas_pg.get("/bankroll")
 def consultar(usuario_id: Identificador):
     with conexion(usuario_id) as db:
-        saldo = db.execute("SELECT * FROM consultar_bankroll(%s)", (usuario_id,)).fetchone()
-        return {"disponible": format(saldo["saldo_disponible"], ".2f"),
-                "en_juego": format(saldo["monto_en_juego"], ".2f")}
+        return saldos_pg(saldo_pg(db, usuario_id))
+
+
+def saldo_pg(db, usuario_id):
+    return db.execute("SELECT * FROM consultar_bankroll(%s)", (usuario_id,)).fetchone()
+
+
+def saldos_pg(saldo):
+    return {"disponible": format(saldo["saldo_disponible"], ".2f"),
+            "en_juego": format(saldo["monto_en_juego"], ".2f")}
+
+
+def presupuesto_pg(saldo):
+    limite = saldo["limite_semanal"]
+    return {"limite_centavos": None if limite is None else int(limite * 100),
+            "usado_centavos": int(saldo["apostado_semana"] * 100)}
+
+
+@apuestas_pg.get("/bankroll/movimientos")
+def consultar_movimientos(usuario_id: Identificador):
+    with conexion(usuario_id) as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        saldo = saldo_pg(db, usuario_id)
+        filas = db.execute("SELECT * FROM consultar_movimientos_api(%s) ORDER BY id DESC",
+                           (usuario_id,)).fetchall()
+        ganancia = sum(fila["cambio_disponible"] + fila["cambio_en_juego"]
+                       for fila in filas if fila["apuesta_id"] is not None)
+        for fila in filas:
+            for campo in ("cambio_disponible", "cambio_en_juego"):
+                fila[campo] = format(fila[campo], ".2f")
+        return {"bankroll": saldos_pg(saldo), "presupuesto": presupuesto_pg(saldo),
+                "ganancia_deportiva": format(ganancia, ".2f"), "movimientos": filas}
+
+
+@apuestas_pg.post("/bankroll/movimientos", status_code=201)
+def registrar_movimiento(usuario_id: Identificador, datos: Operacion, clave: Clave, response: Response):
+    with conexion(usuario_id) as db:
+        movimiento = db.execute("SELECT * FROM registrar_movimiento_api(%s, %s, %s, %s)",
+                                (usuario_id, datos.tipo, datos.monto, clave)).fetchone()
+        if movimiento["repetido"]:
+            response.status_code = 200
+        return {"movimiento_id": movimiento["id"], "bankroll": saldos_pg(saldo_pg(db, usuario_id))}
+
+
+@apuestas_pg.put("/bankroll/presupuesto")
+def cambiar_limite(usuario_id: Identificador, datos: LimiteSemanal):
+    with conexion(usuario_id) as db:
+        db.execute("SELECT cambiar_limite_api(%s, %s)", (usuario_id, datos.limite))
+        return presupuesto_pg(saldo_pg(db, usuario_id))
 
 
 def respuesta(historial, apuesta_id):
