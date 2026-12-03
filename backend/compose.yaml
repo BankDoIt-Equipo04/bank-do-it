@@ -28,6 +28,7 @@ x-comun: &comun
     BANKDOIT_PG_PASSWORD: ${BANKDOIT_PG_PASSWORD:?Define BANKDOIT_PG_PASSWORD en backend/.env}
     MONGODB_URI: ${MONGODB_URI:-mongodb://host.docker.internal:27017}
     BANKDOIT_CORS_ORIGENES: ${BANKDOIT_CORS_ORIGENES:-https://bankdoit-equipo04.github.io}
+    FORWARDED_ALLOW_IPS: ${BANKDOIT_PROXY_CONFIABLES:-127.0.0.1}
   volumes:
     - ${BANKDOIT_CA:-../database/distribuido/certs/ca.crt}:/certs/ca.crt:ro
   # Endurecimiento del contenedor: sistema de archivos de solo lectura,
@@ -43,6 +44,9 @@ services:
     build: .
     container_name: ${BANKDOIT_PREFIJO:-}bankdoit-api
     restart: unless-stopped
+    volumes:
+      - ${BANKDOIT_CA:-../database/distribuido/certs/ca.crt}:/certs/ca.crt:ro
+      - seguridad-api:/app/seguridad
     ports: ["${API_BIND:-127.0.0.1}:${API_PUERTO:-8000}:8000"]
 
   # Proceso analítico: lee los dos primarios y publica el corte en MongoDB.
@@ -51,3 +55,6 @@ services:
     profiles: ["analitica"]
     restart: "no"
     command: ["python", "-c", "import publicar_globales as p; c = p.publicar(); print(f'Impar: {c[\"impar\"]} | Par: {c[\"par\"]} | Total: {sum(c.values())}')"]
+
+volumes:
+  seguridad-api:

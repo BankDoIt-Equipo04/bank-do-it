@@ -72,3 +72,44 @@ def test_apuestas_en_ambos_fragmentos():
         assert cliente.post("/auth/logout", headers=acceso).status_code == 204
         assert cliente.get(ruta + "/historial", headers=headers).status_code == 401
     assert paridades == {0, 1}
+
+
+def test_seguridad_login_y_auditoria_postgres(monkeypatch):
+    """Ensayo real del #97: sesión válida, denegaciones y bloqueo temporal."""
+    import sqlite3
+    from contextlib import closing
+    from types import SimpleNamespace
+
+    from app import seguridad
+
+    reloj = SimpleNamespace(time=lambda: 1000)
+    monkeypatch.setattr(seguridad, "time", reloj)
+    cliente = TestClient(app)
+    datos = {"alias": "seg_" + uuid4().hex, "password": uuid4().hex}
+    registro = cliente.post("/auth/registro", json={**datos, "saldo_inicial": 100})
+    assert registro.status_code == 201, registro.text
+    uid = registro.json()["usuario_id"]
+    login = cliente.post("/auth/login", json=datos)
+    assert login.status_code == 200, login.text
+    token = login.json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    assert cliente.get(f"/usuarios/{uid}/bankroll", headers=headers).status_code == 200
+    assert cliente.get(f"/usuarios/{uid + 1}/bankroll", headers=headers).status_code == 404
+    assert cliente.get("/admin/cuentas", headers=headers).status_code == 403
+    for _ in range(9):
+        assert cliente.post("/auth/login", json={**datos, "password": "incorrecta"}).status_code == 401
+    bloqueado = cliente.post("/auth/login", json=datos)
+    assert bloqueado.status_code == 429
+    assert bloqueado.headers["retry-after"] == "600"
+    # Reiniciar el componente no borra el contador.
+    app.state.seguridad = seguridad.RegistroSeguridad(app.state.seguridad.ruta)
+    assert cliente.post("/auth/login", json=datos).status_code == 429
+    reloj.time = lambda: 1600
+    assert cliente.post("/auth/login", json=datos).status_code == 200
+    with closing(sqlite3.connect(app.state.seguridad.ruta)) as db:
+        filas = db.execute("SELECT evento, estado, alias FROM evento").fetchall()
+    assert ("acceso_denegado", 404, None) in filas
+    assert ("acceso_denegado", 403, None) in filas
+    assert any(f[0] == "acceso_limitado" for f in filas)
+    assert any(f[0] == "autenticacion_exitosa" and f[1] == 200 for f in filas)
+    assert datos["password"] not in str(filas) and token not in str(filas)

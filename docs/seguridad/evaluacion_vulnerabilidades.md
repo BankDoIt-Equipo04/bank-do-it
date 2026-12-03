@@ -22,7 +22,7 @@ Seguridad en Sistemas de Cómputo I, unidades I y V (#99). Responsable: Osvaldo 
 | H1 | PostgreSQL aceptaba **TLS 1.2** con 30 cifrados sin secreto perfecto hacia adelante (`TLS_RSA_WITH_*`: si alguien obtiene la llave privada del servidor puede descifrar tráfico grabado) o en modo CBC | nmap `ssl-enum-ciphers` | Media | **Corregido** |
 | H2 | La API no enviaba `X-Content-Type-Options: nosniff` (el navegador podía interpretar una respuesta con otro tipo de contenido) | OWASP ZAP (10021) | Baja | **Corregido** |
 | H3 | La API no enviaba `Cross-Origin-Resource-Policy` (otro sitio podía incrustar sus respuestas) | OWASP ZAP (90004) | Baja | **Corregido** |
-| H4 | **El inicio de sesión no tiene límite de intentos:** 30 contraseñas incorrectas seguidas responden 401 y nunca bloquean (la recuperación de cuenta sí limita a 10 intentos) | Prueba manual | Media | Pendiente en #97 (Luis) |
+| H4 | **El inicio de sesión no tenía límite de intentos:** en el ensayo original, 30 contraseñas incorrectas seguidas respondieron 401 | Prueba manual | Media | Corregido en código por #97; verificar en el despliegue real ([guía](accesos.md)) |
 | H5 | `/resultados/globales` responde **503** cuando MongoDB no está disponible | OWASP ZAP (100000) | Informativa | Aceptado: es el comportamiento esperado, sin detalles internos |
 | H6 | La máquina virtual de Docker Desktop (`172.29.0.1`) expone `rpcbind` (111) dentro de la red de Docker | nmap | Informativa | Fuera del alcance: es parte de Docker Desktop y solo la ven los contenedores |
 | H7 | El administrador y el replicador podían conectarse **sin TLS** | Captura con tcpdump y Wireshark (#77) | Alta | Corregido en #77 |
@@ -40,7 +40,7 @@ Seguridad en Sistemas de Cómputo I, unidades I y V (#99). Responsable: Osvaldo 
 | --- | --- | --- |
 | H1 | `ssl_min_protocol_version=TLSv1.3` en los primarios y en las réplicas. Todos los clientes (API con psycopg, réplicas, suscripción y exportador) ya negociaban TLS 1.3, así que nada deja de funcionar | `docker-compose.yml`, `init/replica.sh`, `probar_seguridad.ps1` |
 | H2, H3 | Middleware que agrega `X-Content-Type-Options: nosniff` y `Cross-Origin-Resource-Policy: same-origin` a todas las respuestas. Esta política solo aplica a peticiones sin CORS; la app web usa CORS, así que no la afecta. Pruebas nuevas en `test_main.py` | `backend/app/main.py`, `backend/tests/test_main.py` |
-| H4 | Bloqueo temporal por alias y por origen tras varios intentos fallidos, y registrar los intentos | Pendiente: issue #97 |
+| H4 | Límite persistente por alias y origen, 429 con Retry-After y bitácora sin secretos | `backend/app/seguridad.py`, pruebas unitarias y de integración de #97; [aplicación](accesos.md) |
 
 **En el despliegue real:** las correcciones H1 requieren recrear los contenedores con `docker compose --profile nodo-a up -d` (o `nodo-b`) en cada equipo; los datos se conservan.
 
@@ -53,7 +53,7 @@ Después de las correcciones se levantó la simulación desde cero y se repitió
 | H1 | TLS 1.2 y 1.3; 30 cifrados `TLS_RSA` o CBC | Solo TLS 1.3 (3 cifrados AEAD, calificación A); 0 cifrados débiles |
 | H2, H3 | 3 alertas de cabeceras faltantes en ZAP | 0 alertas de cabeceras (`nosniff` y `same-origin` presentes) |
 | Fallas de ZAP | 0 FAIL, 118 reglas aprobadas | 0 FAIL, 120 reglas aprobadas; solo queda el 503 informativo de H5 |
-| H4 | 30 intentos → 401×30 | Sin cambio (pendiente en #97) |
+| H4 | 30 intentos → 401×30 | Sin cambio en el ensayo original de #99. La remediación posterior #97 se verifica con las pruebas y el procedimiento de [accesos.md](accesos.md). |
 
 Además pasaron, con la configuración nueva, el despliegue completo, las 41 comprobaciones de conexión de la API y la prueba de seguridad (`probar_seguridad.ps1`), que ahora exige TLS 1.3 en las cuatro instancias.
 

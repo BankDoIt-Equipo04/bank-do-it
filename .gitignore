@@ -9,3 +9,6 @@ __pycache__/
 .env
 *.env
 backend/.bankdoit-demo/
+backend/.bankdoit-seguridad/
+backend/.coverage
+backend/.venv-python314/

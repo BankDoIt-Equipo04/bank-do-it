@@ -35,6 +35,7 @@ from .cuentas import (
     tarjeta,
 )
 from .resultados import resultados_personales
+from .seguridad import limitar_login
 
 cuentas_pg = APIRouter(prefix="/auth", tags=["Cuentas"])
 admin_pg = APIRouter(prefix="/admin", tags=["Administración"])
@@ -100,7 +101,8 @@ def registrar(datos: Registro, response: Response):
 
 
 @cuentas_pg.post("/login")
-def iniciar(datos: Credenciales, response: Response):
+def iniciar(datos: Credenciales, response: Response, request: Request):
+    limitar_login(request, datos.alias)
     with conexion() as db:
         cuenta = db.execute("SELECT * FROM buscar_cuenta(%s)", (datos.alias,)).fetchone()
         if cuenta:
@@ -207,8 +209,9 @@ def cerrar(actual: SesionPG):
     return Response(status_code=204)
 
 
-def titular(usuario_id: Identificador, actual: SesionPG):
+def titular(usuario_id: Identificador, actual: SesionPG, request: Request):
     if actual[0] != usuario_id:
+        request.state.evento_seguridad = "acceso_denegado"
         raise HTTPException(404, "Recurso inexistente.")
 
 

@@ -9,12 +9,16 @@ from .cuentas import router as cuentas
 from .globales import router as globales
 from .movimientos import router as movimientos
 from .recuerdos import router as recuerdos
+from .seguridad import RegistroSeguridad, SeguridadHTTP
 
 app = FastAPI(
     title="BANKDOIT API",
     version="0.1.0",
     description="Sistema de gestión de apuestas deportivas simuladas"
 )
+app.state.seguridad = RegistroSeguridad()
+# CORS se registra después para envolver también las respuestas 429/503.
+app.add_middleware(SeguridadHTTP)
 
 # CORS (#105): la versión web publicada en GitHub Pages y, para desarrollo,
 # cualquier puerto de localhost. Otros orígenes se agregan sin tocar el código
@@ -28,6 +32,7 @@ app.add_middleware(
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:[0-9]+)?",
     allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Content-Type", "Idempotency-Key", "Authorization"],
+    expose_headers=["Retry-After"],
 )
 
 

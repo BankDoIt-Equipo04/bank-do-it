@@ -9,3 +9,4 @@ tests/
 coverage.xml
 Dockerfile
 compose*.yaml
+.bankdoit-seguridad/
