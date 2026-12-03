@@ -42,8 +42,7 @@ Write-Host "Firma $($resultado.firma)" -ForegroundColor Green
 # 2. Restauración aislada.
 $c = "bankdoit-restaurar-copia-$Fragmento"
 docker rm -f $c 2>$null | Out-Null
-docker run -d --name $c --network none -e POSTGRES_PASSWORD=solo_para_restaurar -e POSTGRES_DB=bankdoit `
-    -v "${copia}:/copia:ro" postgres:16.4 2>&1 | Out-Null
+docker run -d --name $c --network none -e POSTGRES_PASSWORD=solo_para_restaurar -e POSTGRES_DB=bankdoit postgres:16.4 2>&1 | Out-Null
 $listo = $false
 for ($i = 0; $i -lt 60 -and -not $listo; $i++) {
     Start-Sleep 1
@@ -51,7 +50,10 @@ for ($i = 0; $i -lt 60 -and -not $listo; $i++) {
 }
 function QL($sql) { (("$(docker exec $c psql -U postgres -d bankdoit -tAqX -c $sql 2>&1)")).Trim() }
 if ($listo) { Start-Sleep 2 }
-$salida = docker exec $c pg_restore -U postgres -d bankdoit --no-owner --no-privileges --exit-on-error "/copia/$($m.logico)" 2>&1 | ForEach-Object { "$_" }
+# El respaldo se pasa con docker cp (no con un volumen): Docker Desktop no
+# siempre puede montar memorias USB. Su SHA-256 ya se comprobó en el origen.
+docker cp (Join-Path $copia $m.logico) "${c}:/tmp/restaurar.dump" 2>&1 | Out-Null
+$salida = docker exec $c pg_restore -U postgres -d bankdoit --no-owner --no-privileges --exit-on-error /tmp/restaurar.dump 2>&1 | ForEach-Object { "$_" }
 $resultado.restaurado = ($LASTEXITCODE -eq 0)
 if (-not $resultado.restaurado) { Write-Host ($salida | Select-Object -First 3) -ForegroundColor Red }
 
