@@ -21,6 +21,8 @@ COPY iniciar_postgres.py publicar_globales.py ./
 RUN useradd --system --uid 10001 --no-create-home bankdoit
 RUN mkdir /app/seguridad && chown bankdoit /app/seguridad && chmod 700 /app/seguridad
 ENV BANKDOIT_SEGURIDAD_DB=/app/seguridad/eventos.sqlite3
+RUN mkdir -m 700 /app/recuerdos && chown bankdoit /app/recuerdos
+ENV BANKDOIT_RECUERDOS_DIR=/app/recuerdos
 USER bankdoit
 
 EXPOSE 8000

@@ -47,6 +47,7 @@ services:
     volumes:
       - ${BANKDOIT_CA:-../database/distribuido/certs/ca.crt}:/certs/ca.crt:ro
       - seguridad-api:/app/seguridad
+      - recuerdos-api:/app/recuerdos
     ports: ["${API_BIND:-127.0.0.1}:${API_PUERTO:-8000}:8000"]
 
   # Proceso analítico: lee los dos primarios y publica el corte en MongoDB.
@@ -58,3 +59,4 @@ services:
 
 volumes:
   seguridad-api:
+  recuerdos-api:

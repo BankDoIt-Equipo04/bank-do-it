@@ -10,6 +10,13 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.rows import dict_row
 from pydantic import AwareDatetime, BaseModel, Field
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
+
+from .recuerdos import MAX_BYTES, validar_imagen
 
 from .apuestas import (
     Clave,
@@ -220,6 +227,73 @@ def titular(usuario_id: Identificador, actual: SesionPG, request: Request):
 apuestas_pg = APIRouter(prefix="/usuarios/{usuario_id}", tags=["Apuestas"],
                         dependencies=[Depends(titular)])
 
+def carpeta_recuerdos() -> Path:
+    ruta = os.environ.get("BANKDOIT_RECUERDOS_DIR")
+    if not ruta:
+        raise HTTPException(503, "Falta configurar el almacenamiento de recuerdos.")
+    return Path(ruta)
+
+
+@apuestas_pg.get("/apuestas/{apuesta_id}/recuerdo")
+def leer_recuerdo(usuario_id: Identificador, apuesta_id: Identificador):
+    with conexion(usuario_id) as db:
+        foto = db.execute(
+            "SELECT * FROM leer_recuerdo_api(%s, %s)",
+            (usuario_id, apuesta_id),
+        ).fetchone()
+
+    headers = {"Cache-Control": "private, no-store"}
+    if foto is None:
+        return Response(status_code=204, headers=headers)
+
+    archivo = carpeta_recuerdos() / foto["ruta_objeto"]
+    if not archivo.is_file():
+        raise HTTPException(503, "La imagen no está disponible.")
+    return FileResponse(archivo, media_type=foto["tipo_mime"], headers=headers)
+
+
+def guardar_recuerdo(usuario_id: int, apuesta_id: int, datos: bytes):
+    tipo = validar_imagen(datos)
+    carpeta = carpeta_recuerdos()
+    huella_foto = hashlib.sha256(datos).hexdigest()
+    nombre = f"{usuario_id}-{apuesta_id}-{huella_foto}"
+
+    with conexion(usuario_id) as db:
+        db.execute(
+            "SELECT * FROM leer_recuerdo_api(%s, %s)",
+            (usuario_id, apuesta_id),
+        )
+        carpeta.mkdir(parents=True, exist_ok=True)
+        destino = carpeta / nombre
+        if not destino.is_file():
+            temporal = None
+            try:
+                with NamedTemporaryFile(dir=carpeta, delete=False) as archivo:
+                    temporal = Path(archivo.name)
+                    archivo.write(datos)
+                temporal.replace(destino)
+            finally:
+                if temporal is not None:
+                    temporal.unlink(missing_ok=True)
+
+        db.execute(
+            "SELECT guardar_recuerdo_api(%s, %s, %s, %s, %s)",
+            (usuario_id, apuesta_id, nombre, tipo, len(datos)),
+        )
+
+
+@apuestas_pg.put("/apuestas/{apuesta_id}/recuerdo", status_code=204)
+async def adjuntar_recuerdo(
+    usuario_id: Identificador, apuesta_id: Identificador, request: Request
+):
+    datos = bytearray()
+    async for bloque in request.stream():
+        if len(datos) + len(bloque) > MAX_BYTES:
+            raise HTTPException(413, "El tamaño máximo es de 10 MB.")
+        datos.extend(bloque)
+
+    await run_in_threadpool(guardar_recuerdo, usuario_id, apuesta_id, bytes(datos))
+    return Response(status_code=204)
 
 def historial_db(db, uid):
     return db.execute("SELECT consultar_historial(%s) AS historial", (uid,)).fetchone()["historial"]

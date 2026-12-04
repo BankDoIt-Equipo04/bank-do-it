@@ -30,7 +30,7 @@ def leer(usuario_id: Identificador, apuesta_id: Identificador, ruta: Ruta):
         return Response(fila["contenido"], media_type=fila["tipo"], headers=headers)
 
 
-def guardar(ruta, usuario_id, apuesta_id, datos):
+def validar_imagen(datos):
     try:
         with Image.open(BytesIO(datos), formats=list(TIPOS)) as imagen:
             tipo = TIPOS[imagen.format]
@@ -41,11 +41,15 @@ def guardar(ruta, usuario_id, apuesta_id, datos):
             imagen.load()
     except (OSError, ValueError, SyntaxError, UnidentifiedImageError, Image.DecompressionBombError) as error:
         raise HTTPException(415, "Elige una imagen JPEG, PNG o WebP válida.") from error
+    return tipo
+
+def guardar(ruta, usuario_id, apuesta_id, datos):
+    tipo = validar_imagen(datos)
     with transaccion(ruta, escritura=True) as db:
         comprobar_apuesta(db, usuario_id, apuesta_id)
         db.execute("""INSERT INTO recuerdo VALUES (?, ?, ?)
-                      ON CONFLICT(apuesta_id) DO UPDATE SET tipo=excluded.tipo,
-                      contenido=excluded.contenido""", (apuesta_id, tipo, datos))
+                    ON CONFLICT(apuesta_id) DO UPDATE SET tipo=excluded.tipo,
+                    contenido=excluded.contenido""", (apuesta_id, tipo, datos))
 
 
 @router.put("", status_code=204)
