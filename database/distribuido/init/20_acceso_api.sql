@@ -199,6 +199,56 @@ BEGIN
     END IF;
 END $$;
 
+-- #88: una foto por apuesta.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_recuerdo_usuario_apuesta
+    ON public.recuerdo (usuario_id, apuesta_id);
+
+CREATE OR REPLACE FUNCTION public.leer_recuerdo_api(
+    p_usuario BIGINT, p_apuesta BIGINT
+)
+RETURNS TABLE (ruta_objeto VARCHAR, tipo_mime VARCHAR)
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM public.apuesta a
+        WHERE a.usuario_id = p_usuario AND a.apuesta_id = p_apuesta
+    ) THEN
+        RAISE EXCEPTION 'apuesta_inexistente';
+    END IF;
+
+    RETURN QUERY
+        SELECT r.ruta_objeto, r.tipo_mime
+        FROM public.recuerdo r
+        WHERE r.usuario_id = p_usuario AND r.apuesta_id = p_apuesta;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guardar_recuerdo_api(
+    p_usuario BIGINT, p_apuesta BIGINT, p_ruta VARCHAR,
+    p_mime VARCHAR, p_tamano INTEGER
+)
+RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM public.apuesta a
+        WHERE a.usuario_id = p_usuario AND a.apuesta_id = p_apuesta
+    ) THEN
+        RAISE EXCEPTION 'apuesta_inexistente';
+    END IF;
+
+    INSERT INTO public.recuerdo
+        (usuario_id, apuesta_id, ruta_objeto, tipo_mime, tamano_bytes)
+    VALUES (p_usuario, p_apuesta, p_ruta, p_mime, p_tamano)
+    ON CONFLICT (usuario_id, apuesta_id) DO UPDATE SET
+        ruta_objeto = EXCLUDED.ruta_objeto,
+        tipo_mime = EXCLUDED.tipo_mime,
+        tamano_bytes = EXCLUDED.tamano_bytes;
+END;
+$$;
+
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -229,6 +279,8 @@ GRANT SELECT ON deporte, equipo, partido, fragmento_local TO bankdoit_api;
 
 -- Operaciones de negocio permitidas.
 GRANT EXECUTE ON FUNCTION
+    public.leer_recuerdo_api(BIGINT, BIGINT),
+    public.guardar_recuerdo_api(BIGINT, BIGINT, VARCHAR, VARCHAR, INTEGER),
     movimientos_resultados(BIGINT),
     registrar_movimiento_api(BIGINT, TEXT, NUMERIC, TEXT),
     consultar_movimientos_api(BIGINT),
