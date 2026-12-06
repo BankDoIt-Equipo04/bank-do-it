@@ -9,8 +9,8 @@ BANKDOIT permite registrar apuestas deportivas simuladas, llevar el control del 
 | Plataforma | Cómo abrirla |
 | --- | --- |
 | Web | Abre [BANKDOIT Web](https://bankdoit-equipo04.github.io/bank-do-it/) en el navegador. |
-| Android | Descarga e instala el APK en un dispositivo Android. Enlace de descarga pendiente. |
-| Windows | Descarga y extrae el paquete completo. Abre el `.exe` desde la carpeta extraída. Enlace de descarga pendiente. |
+| Android | [Descarga el APK](https://github.com/BankDoIt-Equipo04/bank-do-it/releases/download/v1.0.0/BANKDOIT-Android-d3c8e16.apk) y ábrelo en tu dispositivo Android para instalar BANKDOIT. |
+| Windows | [Descarga el ZIP para Windows x64](https://github.com/BankDoIt-Equipo04/bank-do-it/releases/download/v1.0.0/BANKDOIT-Windows-x64-d3c8e16.zip), extrae todo su contenido y abre el `.exe` desde la carpeta extraída. |
 | API | Consulta la [documentación interactiva](https://desktop-4q0gqns.taile8f005.ts.net/docs) o verifica la disponibilidad en [`/health`](https://desktop-4q0gqns.taile8f005.ts.net/health). |
 
 Para probar la aplicación, crea una cuenta de prueba con saldo simulado, guarda el código de recuperación en privado e inicia sesión. Registra una apuesta y comprueba que aparezca en el historial. La demo pública depende de que la API y los nodos requeridos estén encendidos.
