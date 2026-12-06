@@ -56,6 +56,8 @@ Esta bitácora registra el apoyo de IA, las verificaciones realizadas por el equ
 
 ## Decisiones de diseño y trazabilidad
 
+El registro completo, con contexto, alternativas consideradas, decisión y justificación con datos del sistema, está en [decisiones.md](decisiones.md). Esta tabla resume las principales.
+
 | Decisión | Justificación | Implementación y evidencia |
 | --- | --- | --- |
 | Fragmentar por `usuario_id` | La API usa la paridad del identificador para dirigir cada operación al primario correspondiente. Las apuestas, el saldo y los movimientos de una misma cuenta quedan en el mismo fragmento y pueden actualizarse en una transacción local. | [Diseño de distribución](distribucion-datos.md) · [PR #48](https://github.com/BankDoIt-Equipo04/bank-do-it/pull/48) |
